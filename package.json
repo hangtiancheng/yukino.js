@@ -1,0 +1,37 @@
+{
+  "packageManager": "pnpm@12.10.1",
+  "name": "yukino.js",
+  "homepage": "https://github.com/hangtiancheng/yukino.js/tree/main/#readme",
+  "bugs": {
+    "url": "https://github.com/hangtiancheng/yukino.js/issues"
+  },
+  "author": "https://github.com/hangtiancheng",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hangtiancheng/yukino.js.git"
+  },
+  "type": "module",
+  "scripts": {
+    "git:config": "git config user.name hangtiancheng && git config user.email '161043261@qq.com'",
+    "git:commit": "git add -A && git commit -m \"feat: Introduce new features\"",
+    "git:push": "pnpm git:commit && git push origin main",
+    "prepare": "husky",
+    "build": "pnpm -r --if-present build",
+    "format": "pnpm -r --if-present format",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "pnpm -r --if-present lint",
+    "lint:fix": "pnpm -r --if-present lint:fix"
+    },
+  "devDependencies": {
+    "concurrently": "^9.2.5",
+    "husky": "^9.1.7",
+    "jsdom": "^26.1.0",
+    "lint-staged": "^17.6.1",
+    "prettier-plugin-tailwindcss": "^0.8.1"
+  },
+  "lint-staged": {
+    "*.{json,jsonc,js,cjs,mjs,jsx,ts,cts,mts,tsx,html,vue,css,scss,md,mdx}": [
+      "sh -c 'pnpm format'"
+    ]
+  }
+}
