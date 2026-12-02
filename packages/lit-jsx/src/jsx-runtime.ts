@@ -1,11 +1,12 @@
 import type { RefOrCallback } from "lit/directives/ref.js";
 import type { StyleInfo } from "lit/directives/style-map.js";
+import type { JSX as PreactJSX, TargetedEvent, UnpackSignal } from "preact";
 import customElementRegistry from "./utils/custom-element-registry";
 import createElement from "./core/create-element";
 
-type NativeEventProps = {
+type NativeEventProps<T extends Element> = {
   [EventName in keyof HTMLElementEventMap as `on${Capitalize<EventName>}`]?: (
-    event: HTMLElementEventMap[EventName],
+    event: TargetedEvent<T, HTMLElementEventMap[EventName]>,
   ) => void;
 };
 
@@ -107,18 +108,20 @@ type ReactEventNames = {
   onWebkitTransitionEnd: "webkittransitionend";
 };
 
-type ReactEventProps = {
+type ReactEventProps<T extends Element> = {
   [
     PropName in keyof ReactEventNames as ReactEventNames[PropName] extends keyof HTMLElementEventMap
       ? PropName
       : never
   ]?: (
-    event: HTMLElementEventMap[ReactEventNames[PropName] &
-      keyof HTMLElementEventMap],
+    event: TargetedEvent<
+      T,
+      HTMLElementEventMap[ReactEventNames[PropName] & keyof HTMLElementEventMap]
+    >,
   ) => void;
 };
 
-type EventProps = NativeEventProps & ReactEventProps;
+type EventProps<T extends Element> = NativeEventProps<T> & ReactEventProps<T>;
 
 /**
  * The literal (non-index-signature) keys of `T`. Some elements — notably
@@ -154,14 +157,30 @@ type ValueProps<T extends Element> = {
       : Partial<T>[K];
 };
 
-type ElementProps<T extends Element> = Omit<
+type LitPropName =
+  "children" | "key" | "ref" | "style" | "value" | "defaultValue";
+
+// Reuse Preact's HTML attributes while keeping the bindings handled by Lit.
+type HTMLProps<TagName> = TagName extends keyof PreactJSX.IntrinsicElements
+  ? {
+      [
+        K in keyof PreactJSX.IntrinsicElements[TagName] as K extends
+          LitPropName | `on${string}` | "dangerouslySetInnerHTML"
+          ? never
+          : K
+      ]: UnpackSignal<PreactJSX.IntrinsicElements[TagName][K]>;
+    }
+  : object;
+
+type ElementProps<T extends Element, Attributes = object> = Omit<
   Partial<T>,
-  "children" | "style" | "value" | "defaultValue"
+  LitPropName | keyof Attributes
 > &
+  Attributes &
   // An element's own declared `onXxx` properties (e.g. callback properties on
   // custom elements) win over the native event-handler spellings instead of
   // intersecting into an uncallable function type.
-  Omit<EventProps, KnownKeys<T>> &
+  Omit<EventProps<T>, KnownKeys<T>> &
   ValueProps<T> & {
     children?: unknown;
     ref?: RefOrCallback<T>;
@@ -184,7 +203,8 @@ export namespace JSX {
 
   export type IntrinsicElements = {
     [TagName in keyof HTMLElementTagNameMap]: ElementProps<
-      HTMLElementTagNameMap[TagName]
+      HTMLElementTagNameMap[TagName],
+      HTMLProps<TagName>
     >;
   } & {
     [tagName: string]: ElementProps<HTMLElement>;

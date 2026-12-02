@@ -23,6 +23,8 @@ To use `lit-jsx` simply import from `@yukino.js/lit-jsx` whatever you would othe
 }
 ```
 
+TypeScript uses Preact's HTML and ARIA attribute types with Lit's event, ref, style and child bindings. Add your own tags to `HTMLElementTagNameMap` to infer their element properties.
+
 There is a similar mechanism for Babel where you would add something like this to your `babel.config.js`:
 
 ```json

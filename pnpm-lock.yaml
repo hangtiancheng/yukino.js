@@ -540,6 +540,9 @@ importers:
       lit:
         specifier: latest
         version: 3.3.3
+      preact:
+        specifier: 10.29.8
+        version: 10.29.8
     devDependencies:
       jsdom:
         specifier: ^30.1.3

@@ -76,7 +76,7 @@ export const nativeEventNames = (
     onClick={(e) => e.clientX}
     onKeydown={(e) => e.key}
     onDblclick={(e) => e.detail}
-    onInput={(e) => e.type}
+    onInput={(e) => e.currentTarget.value}
   />
 );
 
@@ -140,3 +140,17 @@ export const general = (
 
 // @ts-expect-error -- Outlet depth is numeric
 export const invalidOutlet = <Outlet depth="1" />;
+
+export const htmlAttributes = (
+  <>
+    <button type="submit" aria-pressed="mixed" />
+    <img src="/picture.png" loading="lazy" />
+    <input type="email" inputMode="email" aria-invalid="grammar" />
+  </>
+);
+
+// @ts-expect-error -- button type must be submit, reset, or button
+export const invalidButtonType = <button type="checkbox" />;
+
+// @ts-expect-error -- aria-pressed uses the ARIA boolean and mixed states
+export const invalidAriaPressed = <button aria-pressed="partial" />;
