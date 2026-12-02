@@ -39,7 +39,7 @@
     "react-router-v5": "npm:react-router@^5.3.4",
     "storybook": "^10.6.7",
     "tailwindcss": "^4.3.5",
-    "vite": "^7.3.8"
+    "vite": "^8.4.0"
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^29.0.3",
