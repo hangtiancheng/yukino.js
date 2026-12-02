@@ -12,7 +12,7 @@ interface Options {
   version?: "v5" | "latest";
 }
 
-interface ISetStateOptions {
+interface SetStateOptions {
   clearState?: boolean;
 }
 
@@ -72,7 +72,7 @@ const useUrlState = <S extends UrlState = UrlState>(
     [queryFromUrl],
   );
 
-  const setState = (s: SetStateAction<State>, options?: ISetStateOptions) => {
+  const setState = (s: SetStateAction<State>, options?: SetStateOptions) => {
     const newQuery = typeof s === "function" ? s(targetQuery) : s;
     const { clearState = false } = options ?? {};
     const queryObject = clearState
