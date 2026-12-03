@@ -248,6 +248,43 @@ describe("SVG and MathML", () => {
     expect(use.hasAttributeNS(xlinkNamespace, "href")).toBe(false);
   });
 
+  it.each(["svg", "math"])(
+    "updates and clears XML and XMLNS attributes on <%s>",
+    (tag) => {
+      const xmlNamespace = "http://www.w3.org/XML/1998/namespace";
+      const xmlnsNamespace = "http://www.w3.org/2000/xmlns/";
+      const elementNamespace = tag === "svg" ? svgNamespace : mathmlNamespace;
+      const view = (language: string, declaration: string) =>
+        jsx(tag, {
+          "xml:lang": language,
+          xmlns: elementNamespace,
+          "xmlns:example": declaration,
+        });
+
+      render(view("en", "urn:example:first"), container);
+      const element = container.querySelector(tag)!;
+      expect(element.getAttributeNS(xmlNamespace, "lang")).toBe("en");
+      expect(element.getAttributeNS(xmlnsNamespace, "xmlns")).toBe(
+        elementNamespace,
+      );
+      expect(element.getAttributeNS(xmlnsNamespace, "example")).toBe(
+        "urn:example:first",
+      );
+
+      render(view("fr", "urn:example:second"), container);
+      expect(container.querySelector(tag)).toBe(element);
+      expect(element.getAttributeNS(xmlNamespace, "lang")).toBe("fr");
+      expect(element.getAttributeNS(xmlnsNamespace, "example")).toBe(
+        "urn:example:second",
+      );
+
+      render(jsx(tag, { "xml:lang": null }), container);
+      expect(element.hasAttributeNS(xmlNamespace, "lang")).toBe(false);
+      expect(element.hasAttributeNS(xmlnsNamespace, "xmlns")).toBe(false);
+      expect(element.hasAttributeNS(xmlnsNamespace, "example")).toBe(false);
+    },
+  );
+
   it("renders MathML descendants with MathML attributes", () => {
     render(
       jsx("math", {

@@ -13,7 +13,9 @@ Native prop handling checks the original JSX tag against the default registry
 and explicit overrides. The resolved tag determines its DOM namespace.
 The table describes HTML elements. SVG and MathML elements use attributes
 for ordinary props, and `property-information` resolves SVG aliases such as
-`strokeWidth` to `stroke-width`.
+`strokeWidth` to `stroke-width`. Namespace URIs come from `web-namespaces`.
+Spread uses namespaced bindings for `xml:`, `xmlns:`, `xlink:` and bare
+`xmlns` on foreign elements.
 
 | Prop                        | Tag with a registry entry      | Tag without a registry entry |
 | --------------------------- | ------------------------------ | ---------------------------- |

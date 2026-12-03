@@ -56,7 +56,8 @@
     "mathml-tag-names": "^4.0.0",
     "preact": "10.29.8",
     "property-information": "^7.2.0",
-    "svg-tag-names": "^3.0.1"
+    "svg-tag-names": "^3.0.1",
+    "web-namespaces": "^2.0.1"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "5.1.1",

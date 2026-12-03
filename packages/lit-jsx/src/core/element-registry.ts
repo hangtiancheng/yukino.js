@@ -2,6 +2,7 @@ import { htmlTagNames } from "html-tag-names";
 import { unsafeStatic } from "lit/static-html.js";
 import { mathmlTagNames } from "mathml-tag-names";
 import { svgTagNames } from "svg-tag-names";
+import { webNamespaces } from "web-namespaces";
 import type { ElementRegistry } from "../types";
 
 const htmlTags = new Set(htmlTagNames);
@@ -37,14 +38,14 @@ export function resolveNamespace(
   if (parent) {
     if (
       svgTags.has(type) &&
-      parent.namespaceURI === "http://www.w3.org/2000/svg" &&
+      parent.namespaceURI === webNamespaces.svg &&
       !svgHtmlIntegrationPoints.has(parent.localName)
     ) {
       return "svg";
     }
     if (
       mathmlTags.has(type) &&
-      parent.namespaceURI === "http://www.w3.org/1998/Math/MathML" &&
+      parent.namespaceURI === webNamespaces.mathml &&
       !mathmlTextIntegrationPoints.has(parent.localName) &&
       !(
         parent.localName === "annotation-xml" &&

@@ -14,6 +14,35 @@ beforeEach(() => {
 });
 
 describe("spread directive cleanup", () => {
+  it("namespaces only supported prefixes on foreign elements", () => {
+    const view = (data: Record<string, unknown>) =>
+      html`<div ${spread(data)}></div>
+        <svg ${spread(data)}></svg>`;
+    const xlinkNamespace = "http://www.w3.org/1999/xlink";
+    render(
+      view({
+        "xlink:href": "#ref",
+        "svg:data": "literal",
+        "constructor:data": "custom",
+      }),
+      container,
+    );
+    const div = container.querySelector("div")!;
+    const svg = container.querySelector("svg")!;
+
+    expect(div.getAttributeNS(null, "xlink:href")).toBe("#ref");
+    expect(div.hasAttributeNS(xlinkNamespace, "href")).toBe(false);
+    expect(svg.getAttributeNS(xlinkNamespace, "href")).toBe("#ref");
+    expect(svg.getAttributeNS(null, "svg:data")).toBe("literal");
+    expect(svg.getAttributeNS(null, "constructor:data")).toBe("custom");
+
+    render(view({}), container);
+    expect(div.hasAttribute("xlink:href")).toBe(false);
+    expect(svg.hasAttributeNS(xlinkNamespace, "href")).toBe(false);
+    expect(svg.hasAttribute("svg:data")).toBe(false);
+    expect(svg.hasAttribute("constructor:data")).toBe(false);
+  });
+
   it("removes listeners, attributes and properties dropped between renders", () => {
     const first = vi.fn();
     render(

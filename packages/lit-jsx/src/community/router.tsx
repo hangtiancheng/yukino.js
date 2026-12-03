@@ -194,10 +194,7 @@ export function bestMatch(
   return candidates[0];
 }
 
-/* ------------------------------------------------------------------ */
-/* Location adapters                                                   */
-/* ------------------------------------------------------------------ */
-
+/* Location adapters */
 export type RouterMode = "hash" | "history";
 
 /**
@@ -306,9 +303,7 @@ export class HistoryLocation implements LocationAdapter {
 export const hashLocation = new HashLocation();
 export const historyLocation = new HistoryLocation();
 
-/* ------------------------------------------------------------------ */
-/* Router core                                                         */
-/* ------------------------------------------------------------------ */
+/* Router core */
 
 interface Match {
   chain: RouteConfig[];

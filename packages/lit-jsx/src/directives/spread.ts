@@ -1,26 +1,22 @@
 import { nothing } from "lit/html.js";
 import { directive, AsyncDirective } from "lit/async-directive.js";
 import type { AttributePart } from "lit";
+import { webNamespaces } from "web-namespaces";
 
 type EventListenerWithOptions = EventListenerOrEventListenerObject &
   Partial<AddEventListenerOptions>;
 
-const attributeNamespaces: Record<string, string> = {
-  xlink: "http://www.w3.org/1999/xlink",
-  xml: "http://www.w3.org/XML/1998/namespace",
-  xmlns: "http://www.w3.org/2000/xmlns/",
-};
+const attributeNamespaces = new Map<string, string>([
+  ["xlink", webNamespaces.xlink],
+  ["xml", webNamespaces.xml],
+  ["xmlns", webNamespaces.xmlns],
+]);
 
 function attributeNamespace(element: Element, name: string) {
-  if (element.namespaceURI === "http://www.w3.org/1999/xhtml") return;
+  if (element.namespaceURI === webNamespaces.html) return;
   const colon = name.indexOf(":");
-  const prefix = colon < 0 ? name : name.slice(0, colon);
-  if (
-    (colon >= 0 || name === "xmlns") &&
-    Object.hasOwn(attributeNamespaces, prefix)
-  ) {
-    return attributeNamespaces[prefix];
-  }
+  if (colon >= 0) return attributeNamespaces.get(name.slice(0, colon));
+  return name === "xmlns" ? webNamespaces.xmlns : undefined;
 }
 
 class SpreadDirective extends AsyncDirective {
