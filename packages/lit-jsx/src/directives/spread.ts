@@ -5,6 +5,24 @@ import type { AttributePart } from "lit";
 type EventListenerWithOptions = EventListenerOrEventListenerObject &
   Partial<AddEventListenerOptions>;
 
+const attributeNamespaces: Record<string, string> = {
+  xlink: "http://www.w3.org/1999/xlink",
+  xml: "http://www.w3.org/XML/1998/namespace",
+  xmlns: "http://www.w3.org/2000/xmlns/",
+};
+
+function attributeNamespace(element: Element, name: string) {
+  if (element.namespaceURI === "http://www.w3.org/1999/xhtml") return;
+  const colon = name.indexOf(":");
+  const prefix = colon < 0 ? name : name.slice(0, colon);
+  if (
+    (colon >= 0 || name === "xmlns") &&
+    Object.hasOwn(attributeNamespaces, prefix)
+  ) {
+    return attributeNamespaces[prefix];
+  }
+}
+
 class SpreadDirective extends AsyncDirective {
   host!: EventTarget;
   element!: Element;
@@ -59,9 +77,12 @@ class SpreadDirective extends AsyncDirective {
             element.removeAttribute(name);
           }
           break;
-        default:
-          element.setAttribute(key, String(value));
+        default: {
+          const namespace = attributeNamespace(element, key);
+          if (namespace) element.setAttributeNS(namespace, key, String(value));
+          else element.setAttribute(key, String(value));
           break;
+        }
       }
     }
   }
@@ -97,9 +118,16 @@ class SpreadDirective extends AsyncDirective {
         case "?":
           element.removeAttribute(key.slice(1));
           break;
-        default:
-          element.removeAttribute(key);
+        default: {
+          const namespace = attributeNamespace(element, key);
+          if (namespace)
+            element.removeAttributeNS(
+              namespace,
+              key.slice(key.indexOf(":") + 1),
+            );
+          else element.removeAttribute(key);
           break;
+        }
       }
     }
   }

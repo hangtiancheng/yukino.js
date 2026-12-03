@@ -1,6 +1,6 @@
 {
   "name": "@yukino.js/lit-jsx",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "type": "module",
   "description": "A jsx runtime for lit",
   "main": "dist/index.js",
@@ -35,14 +35,15 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit && tsc -p tests/types/tsconfig.json",
     "format": "prettier -w . --experimental-cli",
     "prepublishOnly": "pnpm build"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/hangtiancheng/r.git",
-    "directory": "lit-jsx"
+    "url": "https://github.com/hangtiancheng/yukino.js.git",
+    "directory": "packages/lit-jsx"
   },
   "files": [
     "dist",
@@ -50,14 +51,19 @@
     "README.md"
   ],
   "dependencies": {
+    "html-tag-names": "^2.1.0",
     "lit": "latest",
-    "preact": "10.29.8"
+    "mathml-tag-names": "^4.0.0",
+    "preact": "10.29.8",
+    "property-information": "^7.2.0",
+    "svg-tag-names": "^3.0.1"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "5.1.1",
     "jsdom": "^30.1.3",
     "prettier": "^3.10.1",
     "tsup": "latest",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "5.1.1"
   }
 }

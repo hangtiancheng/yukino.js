@@ -44,4 +44,23 @@ describe("createRoot", () => {
     expect(container.firstElementChild).toBeNull();
     expect(() => root.render(jsx("div", {}) as never)).toThrow(/unmounted/i);
   });
+
+  it("creates a fresh root after unmounting a document fragment twice", () => {
+    const fragment = document.createDocumentFragment();
+    const first = createRoot(fragment);
+    first.render(jsx("a", { children: "first" }));
+    expect(fragment.querySelector("a")?.textContent).toBe("first");
+    first.unmount();
+    first.unmount();
+
+    const second = createRoot(fragment);
+    try {
+      expect(second).not.toBe(first);
+      second.render(jsx("span", { children: "second" }));
+      expect(fragment.querySelector("a")).toBeNull();
+      expect(fragment.querySelector("span")?.textContent).toBe("second");
+    } finally {
+      second.unmount();
+    }
+  });
 });

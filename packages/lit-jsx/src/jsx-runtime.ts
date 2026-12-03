@@ -1,6 +1,11 @@
 import type { RefOrCallback } from "lit/directives/ref.js";
 import type { StyleInfo } from "lit/directives/style-map.js";
-import type { JSX as PreactJSX, TargetedEvent, UnpackSignal } from "preact";
+import type {
+  DOMAttributes,
+  JSX as PreactJSX,
+  TargetedEvent,
+  UnpackSignal,
+} from "preact";
 import customElementRegistry from "./utils/custom-element-registry";
 import createElement from "./core/create-element";
 
@@ -10,113 +15,55 @@ type NativeEventProps<T extends Element> = {
   ) => void;
 };
 
-/**
- * React-style camelCase spellings of multi-word DOM event names
- * (`onKeyDown` → `keydown`, `onDoubleClick` → `dblclick`, …). The runtime
- * lowercases any `onXxx` prop, so these aliases are type-level sugar over the
- * same native events; single-word events (`onClick`, `onInput`, …) are already
- * covered by `NativeEventProps`. Names missing from an older/newer
- * `HTMLElementEventMap` are filtered out instead of erroring.
- */
-type ReactEventNames = {
-  onAfterPrint: "afterprint";
-  onAnimationCancel: "animationcancel";
-  onAnimationEnd: "animationend";
-  onAnimationIteration: "animationiteration";
-  onAnimationStart: "animationstart";
-  onAuxClick: "auxclick";
-  onBeforeInput: "beforeinput";
-  onBeforeMatch: "beforematch";
-  onBeforePrint: "beforeprint";
-  onBeforeToggle: "beforetoggle";
-  onBeforeUnload: "beforeunload";
-  onCanPlay: "canplay";
-  onCanPlayThrough: "canplaythrough";
-  onCompositionEnd: "compositionend";
-  onCompositionStart: "compositionstart";
-  onCompositionUpdate: "compositionupdate";
-  onContextLost: "contextlost";
-  onContextMenu: "contextmenu";
-  onContextRestored: "contextrestored";
-  onCueChange: "cuechange";
-  onDoubleClick: "dblclick";
-  onDragEnd: "dragend";
-  onDragEnter: "dragenter";
-  onDragExit: "dragexit";
-  onDragLeave: "dragleave";
-  onDragOver: "dragover";
-  onDragStart: "dragstart";
-  onDurationChange: "durationchange";
-  onFocusIn: "focusin";
-  onFocusOut: "focusout";
-  onFormData: "formdata";
-  onFullscreenChange: "fullscreenchange";
-  onFullscreenError: "fullscreenerror";
-  onGamepadConnected: "gamepadconnected";
-  onGamepadDisconnected: "gamepaddisconnected";
-  onGotPointerCapture: "gotpointercapture";
-  onHashChange: "hashchange";
-  onKeyDown: "keydown";
-  onKeyPress: "keypress";
-  onKeyUp: "keyup";
-  onLanguageChange: "languagechange";
-  onLoadedData: "loadeddata";
-  onLoadedMetadata: "loadedmetadata";
-  onLoadStart: "loadstart";
-  onLostPointerCapture: "lostpointercapture";
-  onMessageError: "messageerror";
-  onMouseDown: "mousedown";
-  onMouseEnter: "mouseenter";
-  onMouseLeave: "mouseleave";
-  onMouseMove: "mousemove";
-  onMouseOut: "mouseout";
-  onMouseOver: "mouseover";
-  onMouseUp: "mouseup";
-  onPageHide: "pagehide";
-  onPageReveal: "pagereveal";
-  onPageShow: "pageshow";
-  onPageSwap: "pageswap";
-  onPointerCancel: "pointercancel";
-  onPointerDown: "pointerdown";
-  onPointerEnter: "pointerenter";
-  onPointerLeave: "pointerleave";
-  onPointerMove: "pointermove";
-  onPointerOut: "pointerout";
-  onPointerOver: "pointerover";
-  onPointerRawUpdate: "pointerrawupdate";
-  onPointerUp: "pointerup";
-  onPopState: "popstate";
-  onRateChange: "ratechange";
-  onScrollEnd: "scrollend";
-  onSecurityPolicyViolation: "securitypolicyviolation";
-  onSelectionChange: "selectionchange";
-  onSelectStart: "selectstart";
-  onSlotChange: "slotchange";
-  onTimeUpdate: "timeupdate";
-  onTouchCancel: "touchcancel";
-  onTouchEnd: "touchend";
-  onTouchMove: "touchmove";
-  onTouchStart: "touchstart";
-  onTransitionCancel: "transitioncancel";
-  onTransitionEnd: "transitionend";
-  onTransitionRun: "transitionrun";
-  onTransitionStart: "transitionstart";
-  onVolumeChange: "volumechange";
-  onWebkitAnimationEnd: "webkitanimationend";
-  onWebkitAnimationIteration: "webkitanimationiteration";
-  onWebkitAnimationStart: "webkitanimationstart";
-  onWebkitTransitionEnd: "webkittransitionend";
-};
+// Keep aliases absent from Preact that were already exposed by lit-jsx.
+type EventAlias =
+  | Extract<keyof DOMAttributes<Element>, `on${string}`>
+  | "onDoubleClick"
+  | "onAfterPrint"
+  | "onAnimationCancel"
+  | "onBeforeMatch"
+  | "onBeforePrint"
+  | "onBeforeUnload"
+  | "onContextLost"
+  | "onContextRestored"
+  | "onCueChange"
+  | "onFullscreenChange"
+  | "onFullscreenError"
+  | "onGamepadConnected"
+  | "onGamepadDisconnected"
+  | "onHashChange"
+  | "onLanguageChange"
+  | "onMessageError"
+  | "onPageHide"
+  | "onPageReveal"
+  | "onPageShow"
+  | "onPageSwap"
+  | "onPointerRawUpdate"
+  | "onPopState"
+  | "onSecurityPolicyViolation"
+  | "onSelectionChange"
+  | "onSelectStart"
+  | "onSlotChange"
+  | "onWebkitAnimationEnd"
+  | "onWebkitAnimationIteration"
+  | "onWebkitAnimationStart"
+  | "onWebkitTransitionEnd";
+
+type EventNameForAlias<Alias extends EventAlias> = Alias extends "onDoubleClick"
+  ? "dblclick"
+  : Alias extends `on${infer Name}`
+    ? Lowercase<Name>
+    : never;
 
 type ReactEventProps<T extends Element> = {
   [
-    PropName in keyof ReactEventNames as ReactEventNames[PropName] extends keyof HTMLElementEventMap
-      ? PropName
+    Alias in EventAlias as EventNameForAlias<Alias> extends keyof HTMLElementEventMap
+      ? Alias
       : never
   ]?: (
     event: TargetedEvent<
       T,
-      HTMLElementEventMap[ReactEventNames[PropName] & keyof HTMLElementEventMap]
+      HTMLElementEventMap[EventNameForAlias<Alias> & keyof HTMLElementEventMap]
     >,
   ) => void;
 };
@@ -160,17 +107,18 @@ type ValueProps<T extends Element> = {
 type LitPropName =
   "children" | "key" | "ref" | "style" | "value" | "defaultValue";
 
-// Reuse Preact's HTML attributes while keeping the bindings handled by Lit.
-type HTMLProps<TagName> = TagName extends keyof PreactJSX.IntrinsicElements
-  ? {
-      [
-        K in keyof PreactJSX.IntrinsicElements[TagName] as K extends
-          LitPropName | `on${string}` | "dangerouslySetInnerHTML"
-          ? never
-          : K
-      ]: UnpackSignal<PreactJSX.IntrinsicElements[TagName][K]>;
-    }
-  : object;
+// Reuse Preact's intrinsic attributes while keeping the bindings handled by Lit.
+type NativeAttributes<TagName> =
+  TagName extends keyof PreactJSX.IntrinsicElements
+    ? {
+        [
+          K in keyof PreactJSX.IntrinsicElements[TagName] as K extends
+            LitPropName | `on${string}` | "dangerouslySetInnerHTML"
+            ? never
+            : K
+        ]: UnpackSignal<PreactJSX.IntrinsicElements[TagName][K]>;
+      }
+    : object;
 
 type ElementProps<T extends Element, Attributes = object> = Omit<
   Partial<T>,
@@ -204,7 +152,19 @@ export namespace JSX {
   export type IntrinsicElements = {
     [TagName in keyof HTMLElementTagNameMap]: ElementProps<
       HTMLElementTagNameMap[TagName],
-      HTMLProps<TagName>
+      NativeAttributes<TagName>
+    >;
+  } & {
+    [
+      TagName in Exclude<
+        keyof SVGElementTagNameMap,
+        keyof HTMLElementTagNameMap
+      >
+    ]: ElementProps<SVGElementTagNameMap[TagName], NativeAttributes<TagName>>;
+  } & {
+    [TagName in keyof PreactJSX.IntrinsicMathMLElements]: ElementProps<
+      MathMLElement,
+      NativeAttributes<TagName>
     >;
   } & {
     [tagName: string]: ElementProps<HTMLElement>;

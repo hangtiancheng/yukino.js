@@ -154,3 +154,16 @@ export const invalidButtonType = <button type="checkbox" />;
 
 // @ts-expect-error -- aria-pressed uses the ARIA boolean and mixed states
 export const invalidAriaPressed = <button aria-pressed="partial" />;
+
+export const foreignElements = (
+  <>
+    <svg viewBox="0 0 16 16">
+      <circle cx={8} cy={8} r={4} ref={(el) => el?.getTotalLength()} />
+    </svg>
+    <math display="block">
+      <mi mathvariant="normal" ref={(el) => el?.dataset}>
+        x
+      </mi>
+    </math>
+  </>
+);

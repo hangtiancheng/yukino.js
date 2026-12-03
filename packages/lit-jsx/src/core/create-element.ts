@@ -1,19 +1,25 @@
 import { ref } from "lit/directives/ref.js";
-import { html, unsafeStatic } from "lit/static-html.js";
+import { Directive, directive, type ChildPart } from "lit/directive.js";
+import { html, mathml, svg, unsafeStatic } from "lit/static-html.js";
 import type { StaticValue } from "lit/static-html.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { spread } from "../directives/spread";
 import { selectValue } from "../directives/select-value";
-import { getHTMLTag, parseProps, parseChildren } from "../utils/element-utils";
-import defaultElementRegistry from "./element-registry";
-import { ElementRegistry } from "../types";
+import { parseProps, parseChildren } from "../utils/element-utils";
+import {
+  defaultElementRegistry,
+  resolveNamespace,
+  sharedNamespaceTags,
+  type ElementNamespace,
+} from "./element-registry";
+import type { ElementRegistry } from "../types";
 
-let elementRegistry: ElementRegistry;
+let elementOverrides: ElementRegistry = Object.create(null);
 export function assignElements(overrides: {
   [tag: string]: string | StaticValue;
 }) {
   Object.assign(
-    elementRegistry,
+    elementOverrides,
     Object.fromEntries(
       Object.entries(overrides).map(([tag, value]) => [
         tag,
@@ -23,13 +29,34 @@ export function assignElements(overrides: {
   );
 }
 export function resetElements() {
-  elementRegistry = Object.assign({}, defaultElementRegistry);
+  elementOverrides = Object.create(null);
 }
-resetElements();
 
 const EMPTY_STYLES = {};
 
 const NO_CHILD_EXPRESSION_TAGS = new Set(["textarea", "template"]);
+
+// Lit caches static templates by their strings. Keep otherwise identical
+// HTML, SVG and MathML templates distinct.
+const SVG_SPACING = unsafeStatic("  ");
+const MATHML_SPACING = unsafeStatic("   ");
+
+const contextualElement = directive(
+  class extends Directive {
+    render(build: (parent?: Element) => ReturnType<typeof html>) {
+      return build();
+    }
+
+    update(part: ChildPart, [build]: Parameters<this["render"]>) {
+      const parent = part.parentNode;
+      return build(
+        parent?.nodeType === Node.ELEMENT_NODE
+          ? (parent as Element)
+          : undefined,
+      );
+    }
+  },
+);
 
 type ElementConfig = {
   children?: unknown;
@@ -44,23 +71,42 @@ export default function createElement(
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   { children, ref: elementRef, style, key, ...props }: ElementConfig = {},
 ) {
-  const tagName = getHTMLTag(type, elementRegistry);
-  const resolvedTag = tagName._$litStatic$;
-  if (resolvedTag === "select") {
-    // `value`/`defaultValue` are applied by `selectValue` *after* the option
-    // children commit — assigning them via `spread` in the opening tag would
-    // run before any option exists and silently select nothing.
-    const { value, defaultValue, ...selectProps } = props;
-    return html`<${tagName} ${ref(elementRef)} ${spread(parseProps(type, selectProps, elementRegistry))} style=${styleMap(style ?? EMPTY_STYLES)}>${parseChildren(children, elementRegistry)}${selectValue(value, defaultValue)}</${tagName}>`;
+  const overrides = elementOverrides;
+  const nativeTag = overrides[type] ?? defaultElementRegistry[type];
+  const tagName = window.customElements.get(type)
+    ? unsafeStatic(type)
+    : (nativeTag ?? overrides.default ?? defaultElementRegistry.default);
+  const tag = tagName._$litStatic$;
+  const isNative = nativeTag !== undefined;
+
+  if (sharedNamespaceTags.has(tag)) {
+    return html`${contextualElement((parent) => build(resolveNamespace(tag, parent)))}`;
   }
-  if (NO_CHILD_EXPRESSION_TAGS.has(resolvedTag)) {
-    const textareaProps =
-      resolvedTag === "textarea"
-        ? withTextChildrenAsValue(children, props)
-        : props;
-    return html`<${tagName} ${ref(elementRef)} ${spread(parseProps(type, textareaProps, elementRegistry))} style=${styleMap(style ?? EMPTY_STYLES)}></${tagName}>`;
+  return build(resolveNamespace(tag));
+
+  function build(namespace: ElementNamespace) {
+    if (namespace === "html" && tag === "select") {
+      // `value`/`defaultValue` are applied by `selectValue` *after* the option
+      // children commit — assigning them via `spread` in the opening tag would
+      // run before any option exists and silently select nothing.
+      const { value, defaultValue, ...selectProps } = props;
+      return html`<${tagName} ${ref(elementRef)} ${spread(parseProps(selectProps, isNative, namespace))} style=${styleMap(style ?? EMPTY_STYLES)}>${parseChildren(children, overrides)}${selectValue(value, defaultValue)}</${tagName}>`;
+    }
+    if (namespace === "html" && NO_CHILD_EXPRESSION_TAGS.has(tag)) {
+      const elementProps =
+        tag === "textarea" ? withTextChildrenAsValue(children, props) : props;
+      return html`<${tagName} ${ref(elementRef)} ${spread(parseProps(elementProps, isNative, namespace))} style=${styleMap(style ?? EMPTY_STYLES)}></${tagName}>`;
+    }
+    const bindings = spread(parseProps(props, isNative, namespace));
+    const childNodes = parseChildren(children, overrides);
+    if (namespace === "svg" && tag !== "svg") {
+      return svg`<${tagName}${SVG_SPACING}${ref(elementRef)} ${bindings} style=${styleMap(style ?? EMPTY_STYLES)}>${childNodes}</${tagName}>`;
+    }
+    if (namespace === "mathml" && tag !== "math") {
+      return mathml`<${tagName}${MATHML_SPACING}${ref(elementRef)} ${bindings} style=${styleMap(style ?? EMPTY_STYLES)}>${childNodes}</${tagName}>`;
+    }
+    return html`<${tagName} ${ref(elementRef)} ${bindings} style=${styleMap(style ?? EMPTY_STYLES)}>${childNodes}</${tagName}>`;
   }
-  return html`<${tagName} ${ref(elementRef)} ${spread(parseProps(type, props, elementRegistry))} style=${styleMap(style ?? EMPTY_STYLES)}>${parseChildren(children, elementRegistry)}</${tagName}>`;
 }
 
 /**

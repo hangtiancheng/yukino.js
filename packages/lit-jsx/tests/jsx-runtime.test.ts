@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
 import { jsx, Fragment } from "@/jsx-runtime";
 import { customElement } from "@/decorators";
+import type { ClassDescriptor } from "@/types";
+import customElementRegistry from "@/utils/custom-element-registry";
 
 let container: HTMLElement;
 
@@ -52,6 +54,40 @@ describe("jsx runtime component handling", () => {
     expect((el as { count?: unknown }).count).toBe(3);
   });
 
+  it("caches the tag of a class registered outside the decorator", () => {
+    const construct = vi.fn();
+    class ExternalElement extends HTMLElement {
+      constructor() {
+        super();
+        construct();
+      }
+    }
+    customElements.define("external-jsx-element", ExternalElement);
+
+    const initial = jsx(ExternalElement, { label: "first" });
+    const updated = jsx(ExternalElement, { label: "second" });
+    expect(construct).toHaveBeenCalledOnce();
+
+    render(initial, container);
+    const element = container.firstElementChild;
+    expect(element).toBeInstanceOf(ExternalElement);
+    render(updated, container);
+    expect(container.firstElementChild).toBe(element);
+    expect(element).toHaveProperty("label", "second");
+  });
+
+  it("registers a descriptor-decorated class through its finisher", () => {
+    const descriptor: ClassDescriptor = { kind: "class", elements: [] };
+    const decorated = customElement("descriptor-jsx-element")(descriptor);
+    expect(decorated.kind).toBe("class");
+    expect(decorated.elements).toBe(descriptor.elements);
+
+    class DescriptorElement extends HTMLElement {}
+    decorated.finisher!(DescriptorElement);
+    render(jsx(DescriptorElement, {}), container);
+    expect(container.firstElementChild).toBeInstanceOf(DescriptorElement);
+  });
+
   it("forwards props as properties and does not auto-bind events on custom elements", () => {
     class MyWidget extends HTMLElement {}
     customElements.define("my-widget", MyWidget);
@@ -65,5 +101,14 @@ describe("jsx runtime component handling", () => {
     el.dispatchEvent(new Event("click"));
     expect(onClick).not.toHaveBeenCalled();
     expect((el as { onClick?: unknown }).onClick).toBe(onClick);
+  });
+
+  it("clears cached constructor registrations on beforeunload", () => {
+    @customElement("unload-jsx-element")
+    class UnloadElement extends HTMLElement {}
+
+    expect(customElementRegistry.get(UnloadElement)).toBe("unload-jsx-element");
+    window.dispatchEvent(new Event("beforeunload"));
+    expect(customElementRegistry.size).toBe(0);
   });
 });

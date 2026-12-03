@@ -47,6 +47,41 @@ describe("spread directive cleanup", () => {
     expect(second).toHaveBeenCalledOnce();
   });
 
+  it("detaches listener objects on disconnect and restores them on reconnect", () => {
+    const listener = { capture: true, handleEvent: vi.fn() };
+    const part = render(
+      html`<button ${spread({ "@click": listener, title: "kept" })}></button>`,
+      container,
+    );
+    const button = container.querySelector("button")!;
+    button.click();
+    expect(listener.handleEvent).toHaveBeenCalledOnce();
+    expect(listener.handleEvent.mock.contexts[0]).toBe(listener);
+
+    part.setConnected(false);
+    button.click();
+    expect(listener.handleEvent).toHaveBeenCalledOnce();
+
+    part.setConnected(true);
+    button.click();
+    expect(listener.handleEvent).toHaveBeenCalledTimes(2);
+    expect(button.title).toBe("kept");
+    part.setConnected(false);
+  });
+
+  it("calls function listeners with the Lit render host as this", () => {
+    const host = document.createElement("div");
+    const handler = vi.fn();
+    render(
+      html`<button ${spread({ "@click": handler })}></button>`,
+      container,
+      { host },
+    );
+    container.querySelector("button")!.click();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.contexts[0]).toBe(host);
+  });
+
   it("treats nullish values as omitted without mutating spread data", () => {
     const view = (data: Record<string, unknown>) =>
       html`<input ${spread(data)} />`;

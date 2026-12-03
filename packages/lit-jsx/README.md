@@ -23,7 +23,7 @@ To use `lit-jsx` simply import from `@yukino.js/lit-jsx` whatever you would othe
 }
 ```
 
-TypeScript uses Preact's HTML and ARIA attribute types with Lit's event, ref, style and child bindings. Add your own tags to `HTMLElementTagNameMap` to infer their element properties.
+TypeScript uses Preact's HTML, SVG, MathML and ARIA attribute types with Lit's event, ref, style and child bindings. Add your own tags to `HTMLElementTagNameMap` to infer their element properties.
 
 There is a similar mechanism for Babel where you would add something like this to your `babel.config.js`:
 
@@ -56,6 +56,8 @@ root.render(<App />);
 ```
 
 Call `root.render(...)` again to update (lit-html diffs efficiently), and `root.unmount()` to clear the container.
+
+The JSX tag registry uses `html-tag-names`, `svg-tag-names`, and `mathml-tag-names`. Write SVG and MathML directly in JSX using `<svg>` and `<math>` roots. Lit renders their descendants in the corresponding DOM namespaces, including shared names such as `<a>` inside SVG.
 
 ### Components
 
@@ -90,7 +92,7 @@ Prop handling follows React conventions where it makes sense and Lit/web-platfor
 - `onXxx` props become real DOM event listeners on native tags (`onClick` → `click`, plus the full modern event surface — `onWheel`, `onTouchEnd`, composition, animation, transition events, etc.). Both React-style camelCase names (`onKeyDown`, `onDoubleClick`, `onTransitionEnd`, …) and the direct DOM spellings (`onKeydown`, `onDblclick`, …) are bound at runtime **and** typed.
 - `onXxx` props on **your own custom elements** are not auto-bound: they are forwarded as properties, so the element decides what a prop named `onClick` means. The usual web-components pattern applies — dispatch a bubbling `CustomEvent` and listen for it on the parent. If your element declares its own `onXxx` callback property, that declared type wins over the native event-handler typing (no more uncallable intersections).
 - `className` (or `class`) sets the class, `style` takes a camelCase style object (Lit's `styleMap`), and `ref` accepts Lit's ref objects or callbacks.
-- Hyphenated props (`data-*`, `aria-*`, …) on native tags become attributes; everything else is assigned as a DOM property. Nullish values are omitted, and previously assigned props are cleaned up when removed or made nullish.
+- Hyphenated props (`data-*`, `aria-*`, …) on HTML tags become attributes. Other HTML values are generally assigned as DOM properties. SVG and MathML values are assigned as attributes, and SVG accepts aliases such as `strokeWidth` for `stroke-width`. Nullish values are omitted, and previously assigned props are cleaned up when removed or made nullish.
 - `value` / `defaultValue` accept numbers (and string arrays) like React's types do; string-valued DOM properties are coerced on assignment.
 - `<select value={x}>` and `<select defaultValue={x}>` apply their value **after** the `<option>` children commit. `value` is re-applied on every render (controlled); `defaultValue` is applied when it appears or its contents change, preserving user selection on unrelated renders, including equivalent array literals (uncontrolled). Array values select every matching option for `multiple` selects. Defaults are restored by `form.reset()`.
 - `<textarea>{"initial text"}</textarea>` forwards text children through `defaultValue`, unless an explicit `value`/`defaultValue` prop is given. User edits survive subsequent child updates, and `form.reset()` restores the latest default. Non-text children are dropped — lit-html cannot render child expressions inside `<textarea>` (raw-text parsing).
@@ -203,7 +205,10 @@ The tsup build understands Vite-style `?raw` imports — `import text from "./fi
 This package lives in a pnpm workspace together with the demo app at the repository root.
 
 ```bash
-pnpm test        # vitest + jsdom, tests in tests/
-pnpm typecheck   # tsc --noEmit
-pnpm build       # tsup — ESM + CJS + dts
+pnpm test
+pnpm test:coverage
+pnpm typecheck
+pnpm build
 ```
+
+`pnpm test:coverage` measures `src/` and writes an HTML report to `coverage/index.html`.

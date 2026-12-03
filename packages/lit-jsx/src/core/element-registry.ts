@@ -1,14 +1,62 @@
+import { htmlTagNames } from "html-tag-names";
 import { unsafeStatic } from "lit/static-html.js";
+import { mathmlTagNames } from "mathml-tag-names";
+import { svgTagNames } from "svg-tag-names";
 import type { ElementRegistry } from "../types";
 
-const tags =
-  `a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map mark menu meta meter nav noscript ol optgroup option output p picture pre progress q rp rt ruby s samp script section select slot small source span strong style sub summary sup table tbody td template textarea tfoot th thead time title tr track u ul var video wbr`.split(
-    " ",
-  );
+const htmlTags = new Set(htmlTagNames);
+const svgTags = new Set(svgTagNames);
+const mathmlTags = new Set(mathmlTagNames);
+const tags = new Set([...htmlTags, ...svgTags, ...mathmlTags]);
 
-const registry = Object.fromEntries(
-  tags.map((tag) => [tag, unsafeStatic(tag)]),
-) as ElementRegistry;
-registry.default = unsafeStatic("div");
+export const sharedNamespaceTags = new Set([
+  ...svgTagNames.filter(
+    (tag) => tag !== "svg" && (htmlTags.has(tag) || mathmlTags.has(tag)),
+  ),
+  ...mathmlTagNames.filter((tag) => tag !== "math" && htmlTags.has(tag)),
+]);
 
-export default registry;
+export const defaultElementRegistry: ElementRegistry = Object.assign(
+  Object.create(null),
+  Object.fromEntries(Array.from(tags, (tag) => [tag, unsafeStatic(tag)])),
+  { default: unsafeStatic("div") },
+);
+
+export type ElementNamespace = "html" | "svg" | "mathml";
+
+const svgHtmlIntegrationPoints = new Set(["desc", "foreignObject", "title"]);
+const mathmlTextIntegrationPoints = new Set(["mi", "mn", "mo", "ms", "mtext"]);
+const htmlAnnotationEncodings = new Set(["text/html", "application/xhtml+xml"]);
+
+export function resolveNamespace(
+  type: string,
+  parent?: Element,
+): ElementNamespace {
+  if (type === "svg") return "svg";
+  if (type === "math") return "mathml";
+  if (parent) {
+    if (
+      svgTags.has(type) &&
+      parent.namespaceURI === "http://www.w3.org/2000/svg" &&
+      !svgHtmlIntegrationPoints.has(parent.localName)
+    ) {
+      return "svg";
+    }
+    if (
+      mathmlTags.has(type) &&
+      parent.namespaceURI === "http://www.w3.org/1998/Math/MathML" &&
+      !mathmlTextIntegrationPoints.has(parent.localName) &&
+      !(
+        parent.localName === "annotation-xml" &&
+        htmlAnnotationEncodings.has(
+          parent.getAttribute("encoding")?.toLowerCase() ?? "",
+        )
+      )
+    ) {
+      return "mathml";
+    }
+  }
+  if (htmlTags.has(type)) return "html";
+  if (svgTags.has(type)) return "svg";
+  return mathmlTags.has(type) ? "mathml" : "html";
+}

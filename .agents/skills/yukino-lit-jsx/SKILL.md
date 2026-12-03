@@ -48,11 +48,11 @@ string replacements in `unsafeStatic`; Lit `StaticValue` replacements are
 also accepted. `resetElements()` restores the defaults. A child-type registry
 entry such as `string` can wrap children of that type.
 
-The default registry in `src/core/element-registry.ts` lists HTML tags; it
-contains no `svg` or `path` entry. Unmapped SVG tag names therefore take the
-default fallback. The runtime creates templates with static `html`, without
-an SVG template variant. Community SVG utilities return strings that can be
-inserted using an appropriate Lit directive.
+The default registry in `src/core/element-registry.ts` uses `html-tag-names`,
+`svg-tag-names`, and `mathml-tag-names`. The runtime uses Lit's `svg` and
+`mathml` templates for their respective descendants and resolves shared tag
+names using the rendered parent. Community SVG utilities still return strings
+that can be inserted using an appropriate Lit directive.
 
 The package's `customElement` decorator records a constructor-to-tag mapping
 and calls `customElements.define`. JSX class tags without that local mapping
@@ -101,11 +101,13 @@ imports through `src/types/raw.d.ts`; Vitest uses Vite's raw-import handling.
 
 ```sh
 pnpm --filter @yukino.js/lit-jsx test
+pnpm --filter @yukino.js/lit-jsx test:coverage
 pnpm --filter @yukino.js/lit-jsx typecheck
 pnpm --filter @yukino.js/lit-jsx build
 ```
 
-Runtime tests live in `tests/**/*.test.ts` and use jsdom. Typecheck runs both
+Runtime tests live in `tests/**/*.test.{ts,tsx}` and use jsdom. The coverage
+report is written to `coverage/index.html`. Typecheck runs both
 the package check and `tests/types/tsconfig.json`; the latter checks the JSX
 fixtures without running them. The build copies this skill from
 `.agents/skills/yukino-lit-jsx/` into package `skills/`; maintain the source

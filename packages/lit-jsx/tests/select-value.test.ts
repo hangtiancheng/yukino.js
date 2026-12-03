@@ -68,6 +68,35 @@ describe("select value handling", () => {
     expect(selectEl().value).toBe("b");
   });
 
+  it("updates multiple defaults when the same array changes in place", () => {
+    const defaults = ["a"];
+    const view = () => selectView({ multiple: true, defaultValue: defaults });
+    render(view(), container);
+    const select = selectEl();
+    const selected = () =>
+      Array.from(select.selectedOptions, (option) => option.value);
+    expect(selected()).toEqual(["a"]);
+
+    defaults[0] = "b";
+    render(view(), container);
+    expect(selected()).toEqual(["b"]);
+    expect(select.options[0].defaultSelected).toBe(false);
+
+    defaults.push("c");
+    render(view(), container);
+    expect(selected()).toEqual(["b", "c"]);
+    expect(select.options[2].defaultSelected).toBe(true);
+  });
+
+  it("reapplies the previous default when switching from controlled mode", () => {
+    render(selectView({ defaultValue: "a" }), container);
+    render(selectView({ value: "c", defaultValue: "a" }), container);
+    expect(selectEl().value).toBe("c");
+
+    render(selectView({ defaultValue: "a" }), container);
+    expect(selectEl().value).toBe("a");
+  });
+
   it("prefers value over defaultValue", () => {
     render(selectView({ value: "b", defaultValue: "c" }) as never, container);
     expect(selectEl().value).toBe("b");

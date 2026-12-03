@@ -61,10 +61,22 @@ describe("element registry overrides", () => {
   });
 
   it("renders entries from the generated HTML tag registry", () => {
-    for (const tag of ["article", "input", "details", "video"]) {
+    for (const tag of ["article", "input", "details", "video", "search"]) {
       render(jsx(tag, {}) as never, container);
       expect(container.firstElementChild?.localName).toBe(tag);
     }
+  });
+
+  it("uses only explicit overrides to wrap children", () => {
+    assignElements({ string: "mark" });
+    render(
+      jsx("object", { children: jsx("span", { children: "text" }) }),
+      container,
+    );
+    expect(container.querySelector("object > span > mark")?.textContent).toBe(
+      "text",
+    );
+    expect(container.querySelectorAll("object")).toHaveLength(1);
   });
 
   it("resetElements restores the default mapping", () => {

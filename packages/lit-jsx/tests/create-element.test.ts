@@ -176,6 +176,140 @@ describe("createElement prop semantics", () => {
   });
 });
 
+describe("SVG and MathML", () => {
+  const htmlNamespace = "http://www.w3.org/1999/xhtml";
+  const svgNamespace = "http://www.w3.org/2000/svg";
+  const mathmlNamespace = "http://www.w3.org/1998/Math/MathML";
+
+  it("renders SVG tags with their native attributes and events", () => {
+    const onClick = vi.fn();
+    const view = (strokeWidth?: number) =>
+      jsx("svg", {
+        viewBox: "0 0 16 16",
+        className: "icon",
+        children: jsx("path", { d: "M0 0 L16 16", strokeWidth, onClick }),
+      });
+    render(view(2), container);
+
+    const svg = container.querySelector("svg")!;
+    const path = container.querySelector("path")!;
+    expect(svg.namespaceURI).toBe(svgNamespace);
+    expect(svg.getAttribute("viewBox")).toBe("0 0 16 16");
+    expect(svg.getAttribute("class")).toBe("icon");
+    expect(path.namespaceURI).toBe(svgNamespace);
+    expect(path.getAttribute("d")).toBe("M0 0 L16 16");
+    expect(path.getAttribute("stroke-width")).toBe("2");
+    path.dispatchEvent(new Event("click"));
+    expect(onClick).toHaveBeenCalledOnce();
+
+    render(view(), container);
+    expect(container.querySelector("path")).toBe(path);
+    expect(path.hasAttribute("stroke-width")).toBe(false);
+  });
+
+  it("resolves shared HTML and SVG tag names using the parent", () => {
+    const link = (id: string) => jsx("a", { id, href: "/", children: "Link" });
+    render(
+      jsx("div", {
+        children: [
+          link("html-link"),
+          jsx("svg", {
+            children: [
+              jsx("title", { children: "Icon" }),
+              link("svg-link"),
+              jsx("foreignObject", { children: link("embedded-html-link") }),
+            ],
+          }),
+        ],
+      }),
+      container,
+    );
+    expect(container.querySelector("#html-link")?.namespaceURI).toBe(
+      htmlNamespace,
+    );
+    expect(container.querySelector("#svg-link")?.namespaceURI).toBe(
+      svgNamespace,
+    );
+    expect(container.querySelector("#embedded-html-link")?.namespaceURI).toBe(
+      htmlNamespace,
+    );
+    expect(container.querySelector("svg title")?.textContent).toBe("Icon");
+  });
+
+  it("assigns and removes namespaced SVG attributes", () => {
+    const xlinkNamespace = "http://www.w3.org/1999/xlink";
+    const view = (xlinkHref?: string) =>
+      jsx("svg", { children: jsx("use", { xlinkHref }) });
+    render(view("#shape"), container);
+    const use = container.querySelector("use")!;
+    expect(use.getAttributeNS(xlinkNamespace, "href")).toBe("#shape");
+
+    render(view(), container);
+    expect(use.hasAttributeNS(xlinkNamespace, "href")).toBe(false);
+  });
+
+  it("renders MathML descendants with MathML attributes", () => {
+    render(
+      jsx("math", {
+        display: "block",
+        children: jsx("mfrac", {
+          children: [
+            jsx("mi", { mathvariant: "normal", children: "x" }),
+            jsx("mn", { children: 2 }),
+          ],
+        }),
+      }),
+      container,
+    );
+
+    for (const tag of ["math", "mfrac", "mi", "mn"]) {
+      expect(container.querySelector(tag)?.namespaceURI).toBe(mathmlNamespace);
+    }
+    expect(container.querySelector("math")?.getAttribute("display")).toBe(
+      "block",
+    );
+    expect(container.querySelector("mi")?.getAttribute("mathvariant")).toBe(
+      "normal",
+    );
+    expect(container.querySelector("mfrac")?.textContent).toBe("x2");
+  });
+
+  it("renders a tag shared by SVG and MathML in both namespaces in the same view", () => {
+    const view = (id: string) => jsx("set", { id });
+    render(
+      [
+        jsx("svg", { children: view("svg-set") }),
+        jsx("math", { children: view("math-set") }),
+      ],
+      container,
+    );
+    expect(container.querySelector("#svg-set")?.namespaceURI).toBe(
+      svgNamespace,
+    );
+    expect(container.querySelector("#math-set")?.namespaceURI).toBe(
+      mathmlNamespace,
+    );
+  });
+
+  it("renders shared tags inside an HTML MathML annotation as HTML", () => {
+    render(
+      jsx("math", {
+        children: jsx("annotation-xml", {
+          encoding: "application/xhtml+xml",
+          children: jsx("select", {
+            value: "yes",
+            children: jsx("option", { value: "yes", children: "Yes" }),
+          }),
+        }),
+      }),
+      container,
+    );
+    const select = container.querySelector("select")!;
+    expect(select.namespaceURI).toBe(htmlNamespace);
+    expect(select.value).toBe("yes");
+  });
+});
+
 describe("createElement content-restricted tags", () => {
   it("renders textarea without a child expression (no lit warning)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

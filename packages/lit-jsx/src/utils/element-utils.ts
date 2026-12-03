@@ -1,29 +1,33 @@
-import { html, unsafeStatic } from "lit/static-html.js";
+import { html } from "lit/static-html.js";
+import { find, svg } from "property-information";
 import { getNativeEventName } from "./event-utils";
 import type { ElementRegistry } from "../types";
-
-export function getHTMLTag(type: string, registry: ElementRegistry) {
-  if (window.customElements.get(type)) {
-    return unsafeStatic(type);
-  }
-  return registry[type] || registry.default;
-}
+import type { ElementNamespace } from "../core/element-registry";
 
 export function parseProps(
-  type: string,
   props: Record<string, unknown>,
-  registry: ElementRegistry,
+  isNative: boolean,
+  namespace: ElementNamespace,
 ) {
-  const parsedProps: Record<string, unknown> = {};
-  let eventName: string | undefined;
+  const parsedProps: Record<string, unknown> = Object.create(null);
 
   for (const propName of Object.keys(props)) {
     const value = props[propName];
-    if (registry[type]) {
+    if (isNative) {
       if (value == null) continue;
-      eventName = getNativeEventName(propName);
+      const eventName = getNativeEventName(propName);
       if (eventName) {
         parsedProps[`@${eventName}`] = value;
+        continue;
+      }
+      if (namespace !== "html" && !/^on/i.test(propName)) {
+        const attribute =
+          namespace === "svg"
+            ? find(svg, propName).attribute
+            : propName === "className"
+              ? "class"
+              : propName;
+        parsedProps[attribute] = value;
         continue;
       }
       if (propName === "class") {
@@ -46,13 +50,13 @@ export function parseProps(
 
 export function parseChildren(
   children: unknown = [],
-  registry: ElementRegistry,
+  overrides: ElementRegistry,
 ) {
   const parsedChildren: unknown[] = [];
   const childList = Array.isArray(children) ? children : [children];
   for (const child of childList) {
     if (typeof child === "boolean" || child == null) continue;
-    const wrapper = registry[typeof child];
+    const wrapper = overrides[typeof child];
     parsedChildren.push(
       wrapper ? (html`<${wrapper}>${child}</${wrapper}>` as never) : child,
     );

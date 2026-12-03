@@ -9,9 +9,11 @@ Paths are relative to `packages/lit-jsx/`.
 without affecting DOM diffing. Remaining props go through `parseProps` in
 `src/utils/element-utils.ts` and then `src/directives/spread.ts`.
 
-Prop classification checks the original JSX tag's `registry[type]` entry,
-not the resolved DOM element's class. Thus an override of a native tag keeps
-that tag's parsing rules even when it renders a custom element.
+Native prop handling checks the original JSX tag against the default registry
+and explicit overrides. The resolved tag determines its DOM namespace.
+The table describes HTML elements. SVG and MathML elements use attributes
+for ordinary props, and `property-information` resolves SVG aliases such as
+`strokeWidth` to `stroke-width`.
 
 | Prop                        | Tag with a registry entry      | Tag without a registry entry |
 | --------------------------- | ------------------------------ | ---------------------------- |
@@ -45,6 +47,7 @@ removes/restores listeners.
 
 `parseChildren` filters direct nullish/boolean children and preserves other
 values, including zero. Arrays can contain nested renderables handled by Lit.
+Only explicit registry overrides such as `string` wrap child values.
 
 Select bindings are special: `value` and `defaultValue` are removed from the
 opening-tag spread and applied by `src/directives/select-value.ts` after
@@ -75,10 +78,12 @@ to all form elements.
 
 ## JSX type layer (`src/jsx-runtime.ts`)
 
-Intrinsic types use `HTMLElementTagNameMap`, with an HTMLElement fallback for
-unknown tags. `ElementProps<T>` combines partial element properties, native
-`onXxx` event types, camelCase event aliases, value types, `children`, typed
-`ref`, `StyleInfo`, and an unknown-valued prop index signature.
+Intrinsic types combine HTML, SVG and MathML DOM types with Preact's attribute
+types. Unknown tags have an `HTMLElement` fallback. `ElementProps<T>` combines
+partial element properties, native `onXxx` event types, camelCase event aliases,
+value types, `children`, typed `ref`, `StyleInfo`, and an unknown-valued prop
+index signature. CamelCase spellings come from Preact and existing compatibility
+aliases, and their event payloads come from the DOM event map.
 
 An element's declared literal `onXxx` property takes precedence over generated
 event props. `KnownKeys` removes index signatures before this exclusion so

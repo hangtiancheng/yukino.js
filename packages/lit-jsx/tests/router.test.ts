@@ -16,10 +16,17 @@ import {
   matchSegments,
   navigate,
   router,
+  setOutletContext,
+  useActionData,
+  useLoaderData,
   useLocation,
   useMatch,
+  useNavigate,
+  useNavigation,
+  useOutletContext,
   useParams,
   useSearchParams,
+  type ActionArgs,
   type RouteConfig,
   type RouteProps,
 } from "@/community/router";
@@ -632,5 +639,352 @@ describe("actions", () => {
     await a;
     expect(fetcher.data).toBe("new");
     expect(router.state.actionData).toBe("new");
+  });
+});
+
+describe("router hooks and controls", () => {
+  it("updates and clears search params on the current route with replace", () => {
+    const loader = vi.fn(() => "users");
+    createBrowserRouter([{ path: "/users/:id", loader }]);
+    useNavigate()("/users/ada//?page=1");
+    expect(useLocation()).toEqual({
+      pathname: "/users/ada",
+      search: "?page=1",
+    });
+    expect(useParams()).toEqual({ id: "ada" });
+    expect(useMatch("/list")).toBeNull();
+    const [initial, setSearch] = useSearchParams();
+    expect(initial.get("page")).toBe("1");
+
+    const historyLength = window.history.length;
+    setSearch(
+      new URLSearchParams([
+        ["q", "a & b"],
+        ["q", "c"],
+      ]),
+      { replace: true },
+    );
+    expect(useSearchParams()[0].getAll("q")).toEqual(["a & b", "c"]);
+    expect(window.location.pathname).toBe("/users/ada");
+    expect(window.history.length).toBe(historyLength);
+
+    setSearch({}, { replace: true });
+    expect(useLocation().search).toBe("");
+    expect(window.location.search).toBe("");
+    expect(window.history.length).toBe(historyLength);
+    expect(loader).toHaveBeenCalledTimes(3);
+  });
+
+  it("intercepts plain Link clicks and leaves modified clicks to the browser", () => {
+    window.history.replaceState(null, "", "/list");
+    createBrowserRouter(routes);
+    render(
+      Link({
+        to: { search: "page=2" },
+        className: "next",
+        ariaLabel: "Next page",
+        title: "Page 2",
+        children: "Next",
+      }),
+      container,
+    );
+    const anchor = container.querySelector("a")!;
+    expect(anchor.getAttribute("href")).toBe("/list?page=2");
+    expect(anchor.getAttribute("aria-label")).toBe("Next page");
+    expect(anchor.title).toBe("Page 2");
+    expect(anchor.className).toBe("next");
+
+    const defaultPrevented = vi.fn();
+    // Record the component's result before suppressing jsdom's default navigation.
+    container.addEventListener("click", (event) => {
+      defaultPrevented(event.defaultPrevented);
+      event.preventDefault();
+    });
+    for (const modifiers of [
+      { button: 1 },
+      { metaKey: true },
+      { ctrlKey: true },
+      { shiftKey: true },
+      { altKey: true },
+    ]) {
+      anchor.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          ...modifiers,
+        }),
+      );
+      expect(defaultPrevented).toHaveBeenLastCalledWith(false);
+      expect(window.location.search).toBe("");
+    }
+    const canceled = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    });
+    canceled.preventDefault();
+    anchor.dispatchEvent(canceled);
+    expect(window.location.search).toBe("");
+
+    anchor.click();
+    expect(defaultPrevented).toHaveBeenLastCalledWith(true);
+    expect(useLocation()).toEqual({ pathname: "/list", search: "?page=2" });
+  });
+
+  it("uses path segments and end matching to mark NavLink active", () => {
+    window.history.replaceState(null, "", "/users/ada");
+    createBrowserRouter(routes);
+    render(
+      [
+        NavLink({
+          to: { pathname: "/users", search: "?tab=all" },
+          className: ({ isActive }) => (isActive ? "selected" : ""),
+          children: "Users",
+        }),
+        NavLink({ to: "/users", end: true, children: "Exact" }),
+        NavLink({ to: "/user", children: "Different segment" }),
+      ],
+      container,
+    );
+    const [parent, exact, different] = container.querySelectorAll("a");
+    expect(parent.className).toBe("selected");
+    expect(parent.getAttribute("aria-current")).toBe("page");
+    expect(exact.hasAttribute("aria-current")).toBe(false);
+    expect(different.hasAttribute("aria-current")).toBe(false);
+
+    const defaultPrevented = vi.fn();
+    parent.addEventListener(
+      "click",
+      (event) => {
+        defaultPrevented(event.defaultPrevented);
+        event.preventDefault();
+      },
+      { once: true },
+    );
+    parent.dispatchEvent(
+      new MouseEvent("click", { button: 1, cancelable: true }),
+    );
+    expect(defaultPrevented).toHaveBeenCalledWith(false);
+    expect(window.location.pathname).toBe("/users/ada");
+
+    parent.click();
+    expect(useLocation()).toEqual({ pathname: "/users", search: "?tab=all" });
+  });
+
+  it("keeps an outlet empty at invalid depths and exposes outlet context", async () => {
+    const context = { selected: "ada" };
+    setOutletContext(context);
+    try {
+      expect(useOutletContext()).toBe(context);
+      window.history.replaceState(null, "", "/list");
+      createBrowserRouter([
+        {
+          path: "/",
+          element: Home,
+          children: [{ path: "list", element: List }],
+        },
+      ]);
+      render([Outlet(-1), Outlet({ depth: 1.5 }), Outlet(0)], container);
+      const outlets = Array.from(container.querySelectorAll("route-outlet"));
+      await Promise.all(outlets.map((outlet) => outlet.updateComplete));
+      expect(outlets.map((outlet) => outlet.textContent)).toEqual([
+        "",
+        "",
+        "list",
+      ]);
+    } finally {
+      setOutletContext(undefined);
+    }
+  });
+});
+
+describe("navigation and submissions at failure boundaries", () => {
+  it("cancels a loader if a loading listener navigates before it starts", () => {
+    const loader = vi.fn();
+    createBrowserRouter([
+      { path: "/", element: Home },
+      { path: "/pending", loader },
+      { path: "/list", element: List },
+    ]);
+    const unsubscribe = router.onChange(() => {
+      if (useNavigation().state === "loading") navigate("/list");
+    });
+    try {
+      navigate("/pending");
+      expect(loader).not.toHaveBeenCalled();
+      expect(router.state.path).toBe("/list");
+      expect(useNavigation().state).toBe("idle");
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it("resolves an already-current hash immediately", async () => {
+    window.history.replaceState(null, "", "/#/list");
+    const loader = vi.fn(() => "loaded");
+    createHashRouter([{ path: "/list", loader }]);
+    await vi.waitFor(() => expect(useLoaderData()).toBe("loaded"));
+    navigate("/list");
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(useNavigation().state).toBe("loading");
+    await vi.waitFor(() => expect(useNavigation().state).toBe("idle"));
+  });
+
+  it.each(["submitting", "loading"] as const)(
+    "cancels work when a %s listener changes routes",
+    async (phase) => {
+      const loader = vi.fn(() => "initial data");
+      const action = vi.fn(() => "result");
+      createBrowserRouter([
+        { path: "/", loader, action },
+        { path: "/list", element: List },
+      ]);
+      await vi.waitFor(() => expect(useLoaderData()).toBe("initial data"));
+
+      const unsubscribe = router.onChange(() => {
+        if (useNavigation().state === phase) navigate("/list");
+      });
+      try {
+        const result = await router.submit(new FormData());
+        expect(result).toBe(phase === "submitting" ? undefined : "result");
+        expect(action).toHaveBeenCalledTimes(phase === "submitting" ? 0 : 1);
+        expect(loader).toHaveBeenCalledOnce();
+        expect(router.state.path).toBe("/list");
+        expect(useActionData()).toBeUndefined();
+      } finally {
+        unsubscribe();
+      }
+    },
+  );
+
+  it.each([
+    [
+      "an Error from the initial loader",
+      new Error("load failed"),
+      "action failed",
+      "reload failed",
+    ],
+    [
+      "an Error from the action and revalidation",
+      "load failed",
+      new Error("action failed"),
+      new Error("reload failed"),
+    ],
+  ])(
+    "normalizes failures including %s and settles navigation",
+    async (_case, loadError, actionError, reloadError) => {
+      const loader = vi
+        .fn(() => {
+          throw reloadError;
+        })
+        .mockImplementationOnce(() => {
+          throw loadError;
+        });
+      const action = vi.fn(() => {
+        throw actionError;
+      });
+      createBrowserRouter([{ path: "/", loader, action }]);
+      expect(useLoaderData()).toEqual({ error: "load failed" });
+
+      await expect(router.submit(new FormData())).resolves.toEqual({
+        ok: false,
+        message: "action failed",
+      });
+      expect(useActionData()).toEqual({ ok: false, message: "action failed" });
+      expect(useLoaderData()).toEqual({ error: "reload failed" });
+      expect(useNavigation().state).toBe("idle");
+      expect(loader).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("passes a bodyless HEAD request and preserves the submitted data for the action", async () => {
+    const action = vi.fn(({ request, formData }: ActionArgs) => ({
+      method: request.method,
+      body: request.body,
+      field: formData.get("field"),
+    }));
+    createBrowserRouter([{ path: "/", action }]);
+    const data = new FormData();
+    data.set("field", "value");
+    await expect(router.submit(data, { method: "head" })).resolves.toEqual({
+      method: "HEAD",
+      body: null,
+      field: "value",
+    });
+    expect(action).toHaveBeenCalledOnce();
+    expect(useNavigation().state).toBe("idle");
+
+    navigate("/missing");
+    await expect(router.submit(data)).resolves.toBeUndefined();
+    expect(action).toHaveBeenCalledOnce();
+    expect(router.renderLeaf()).toBeNull();
+  });
+
+  it("serializes file names and repeated fields in GET submissions", async () => {
+    const action = vi.fn();
+    createBrowserRouter([{ path: "/", action }]);
+    const data = new FormData();
+    data.append("tag", "a");
+    data.append("tag", "b");
+    data.append("file", new File(["text"], "draft notes.txt"));
+    await expect(
+      router.submit(data, { method: "get" }),
+    ).resolves.toBeUndefined();
+    const search = new URLSearchParams(window.location.search);
+    expect(search.getAll("tag")).toEqual(["a", "b"]);
+    expect(search.get("file")).toBe("draft notes.txt");
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it("passes Form submissions to the supplied callback", () => {
+    const action = vi.fn();
+    createBrowserRouter([{ path: "/", action }]);
+    const onSubmit = vi.fn();
+    render(
+      Form({
+        method: "patch",
+        className: "editor",
+        onSubmit,
+        children: [
+          jsx("input", { name: "title", value: "Draft" }),
+          jsx("button", { type: "submit", name: "intent", value: "save" }),
+        ],
+      }),
+      container,
+    );
+    const form = container.querySelector("form")!;
+    const submitter = form.querySelector("button")!;
+    const event = new SubmitEvent("submit", {
+      bubbles: true,
+      cancelable: true,
+      submitter,
+    });
+    form.dispatchEvent(event);
+    expect(form.className).toBe("editor");
+    expect(event.defaultPrevented).toBe(true);
+    expect(onSubmit).toHaveBeenCalledOnce();
+    const [data, method] = onSubmit.mock.calls[0];
+    expect(method).toBe("patch");
+    expect(Array.from(data.entries())).toEqual([
+      ["title", "Draft"],
+      ["intent", "save"],
+    ]);
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it("settles a Fetcher when request construction rejects the method", async () => {
+    const action = vi.fn();
+    createBrowserRouter([{ path: "/", action }]);
+    const notify = vi.fn();
+    const fetcher = new Fetcher(notify);
+    const submission = fetcher.submit(new FormData(), { method: "CONNECT" });
+    expect(fetcher.state).toBe("submitting");
+    await submission;
+    expect(fetcher.state).toBe("idle");
+    expect(fetcher.data).toMatchObject({
+      ok: false,
+      message: expect.any(String),
+    });
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(action).not.toHaveBeenCalled();
   });
 });
