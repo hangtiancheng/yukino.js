@@ -1,0 +1,337 @@
+import { describe, expect, expectTypeOf, test, vi } from "vitest";
+import { batch, computed, Renderer, signal, ViewFrame, View } from "@yukino.js/backbone";
+import type { Child } from "@yukino.js/backbone";
+import type { JSX } from "@yukino.js/backbone/jsx-runtime";
+
+describe("signal bindings", () => {
+  test("updates a text slot and its own attributes without evaluating the parent or static siblings", () => {
+    const target = document.createElement("main");
+    const renderer = new Renderer(target);
+    const count = signal(1);
+    const title = signal<string | undefined>("first");
+    const label = "<em>literal text</em>";
+    const countLabel = computed(() => (count.value === 1 ? "one" : "many"));
+    const checked = computed(() => count.value === 1);
+    const root = vi.fn(() => (
+      <section>
+        <input type="checkbox" checked={checked} aria-checked={checked} title={title} />
+        <span>
+          {count} {countLabel}
+        </span>
+        <code>{label}</code>
+      </section>
+    ));
+    renderer.render(root);
+    const input = target.querySelector("input");
+    const counter = target.querySelector("span");
+    const text = [...(counter?.childNodes ?? [])].find((node) => node.nodeValue === "1");
+    const staticCode = target.querySelector("code");
+    const mutations = new MutationObserver(() => {});
+    mutations.observe(target, {
+      subtree: true,
+      attributes: true,
+      childList: true,
+      characterData: true,
+    });
+
+    batch(() => {
+      count.value = 2;
+      title.value = undefined;
+    });
+
+    expect(root).toHaveBeenCalledTimes(1);
+    expect(target.querySelector("code")).toBe(staticCode);
+    expect(staticCode?.textContent).toBe(label);
+    expect(staticCode?.children).toHaveLength(0);
+    expect(target.querySelector("span")).toBe(counter);
+    expect(counter?.textContent).toBe("2 many");
+    expect(text?.nodeValue).toBe("2");
+    expect(input?.checked).toBe(false);
+    expect(input?.hasAttribute("checked")).toBe(false);
+    expect(input?.getAttribute("aria-checked")).toBe("false");
+    expect(input?.hasAttribute("title")).toBe(false);
+    const records = mutations.takeRecords();
+    expect(records.every(({ target }) => target === input || target.parentNode === counter)).toBe(
+      true,
+    );
+    expect(records.every(({ type }) => type !== "childList")).toBe(true);
+    mutations.disconnect();
+    renderer.clear();
+  });
+
+  test("updates nested keyed ranges, reorders an entire range, and disposes removed bindings", () => {
+    const target = document.createElement("main");
+    const renderer = new Renderer(target);
+    const titles = signal<string[]>(["a", "b"]);
+    const watched = vi.fn();
+    const unwatched = vi.fn();
+    const suffix = signal("!", { watched, unwatched });
+    const ref = vi.fn<(node: HTMLSpanElement | null) => void>();
+    const rows = computed(() =>
+      titles.value.map((title) => (
+        <span key={title} ref={ref}>
+          {title}
+          {suffix}
+        </span>
+      )),
+    );
+    const reversed = signal(false);
+    const Rows = () => rows;
+    renderer.render(() => {
+      const content = <Rows key="rows" />;
+      const end = <b key="end">end</b>;
+      return reversed.value ? [end, content] : [content, end];
+    });
+    const [a, b, end] = target.children;
+    expect(target.textContent).toBe("a!b!end");
+    expect(watched).toHaveBeenCalledTimes(1);
+
+    titles.value = ["b", "a"];
+    expect([...target.children]).toEqual([b, a, end]);
+    reversed.value = true;
+    expect([...target.children]).toEqual([end, b, a]);
+    expect(ref.mock.calls).toEqual([[a], [b]]);
+    suffix.value = "?";
+    expect(target.textContent).toBe("endb?a?");
+    titles.value = [];
+    expect([...target.children]).toEqual([end]);
+    expect(ref.mock.calls).toEqual([[a], [b], [null], [null]]);
+    expect(unwatched).toHaveBeenCalledTimes(1);
+    suffix.value = "#";
+    expect(a?.textContent).toBe("a?");
+    renderer.clear();
+  });
+
+  test("rebinds signals on reused nodes and handles SVG namespaces and form properties", () => {
+    const other = document.implementation.createHTMLDocument();
+    const renderer = new Renderer(other.body);
+    const unwatched = vi.fn();
+    const firstHref = signal<string | undefined>("#first", { unwatched });
+    const secondHref = signal<string | undefined>("#second");
+    const text = signal<string | undefined>("initial");
+    const region = signal(false);
+    const created = vi.fn<(document: Document) => void>();
+    const template = (href: typeof firstHref) => (
+      <>
+        <svg>
+          {computed(() => {
+            if (!region.value) return null;
+            const link = (
+              <a>
+                <use xlinkHref={href} />
+              </a>
+            );
+            if (link.ownerDocument) created(link.ownerDocument);
+            return link;
+          })}
+        </svg>
+        <textarea value={text} />
+      </>
+    );
+    renderer.render(() => template(firstHref));
+    region.value = true;
+    const link = other.body.querySelector("svg a");
+    const use = link?.querySelector("use");
+    const textarea = other.body.querySelector("textarea");
+    const ns = "http://www.w3.org/1999/xlink";
+    expect(link?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+    expect(use?.getAttributeNS(ns, "href")).toBe("#first");
+    expect(textarea?.value).toBe("initial");
+    expect(created).toHaveBeenCalledExactlyOnceWith(other);
+
+    renderer.render(() => template(secondHref));
+    expect(other.body.querySelector("svg a")).toBe(link);
+    expect(unwatched).toHaveBeenCalledTimes(1);
+    firstHref.value = "#stale";
+    expect(use?.getAttributeNS(ns, "href")).toBe("#second");
+    secondHref.value = undefined;
+    text.value = undefined;
+    expect(use?.hasAttributeNS(ns, "href")).toBe(false);
+    expect(textarea?.value).toBe("");
+    renderer.clear();
+  });
+
+  test("reuses canonical SVG signal bindings across aliases and switches to static attributes", () => {
+    const target = document.createElement("main");
+    const renderer = new Renderer(target);
+    const width = signal<number | undefined>(2);
+    const opacity = signal<number | undefined>(0.5);
+    const render = (attributes: object) =>
+      renderer.render(() => (
+        <svg>
+          <a {...{ fillOpacity: opacity }}>
+            <circle {...attributes} />
+          </a>
+        </svg>
+      ));
+
+    render({ strokeWidth: width });
+    const circle = target.querySelector("circle");
+    const link = target.querySelector("a");
+    expect(circle?.getAttribute("stroke-width")).toBe("2");
+    expect(link?.getAttribute("fill-opacity")).toBe("0.5");
+    const mutations = new MutationObserver(() => {});
+    mutations.observe(target, { attributes: true, subtree: true });
+    render({ "stroke-width": width });
+    expect(target.querySelector("circle")).toBe(circle);
+    expect(target.querySelector("a")).toBe(link);
+    expect(mutations.takeRecords()).toEqual([]);
+    mutations.disconnect();
+
+    width.value = 4;
+    opacity.value = 0;
+    expect(circle?.getAttribute("stroke-width")).toBe("4");
+    expect(link?.getAttribute("fill-opacity")).toBe("0");
+    render({ strokeWidth: width, "stroke-width": 6 });
+    width.value = undefined;
+    opacity.value = undefined;
+    expect(circle?.getAttribute("stroke-width")).toBe("6");
+    expect(circle?.hasAttribute("strokeWidth")).toBe(false);
+    expect(link?.hasAttribute("fill-opacity")).toBe(false);
+
+    render({ "stroke-width": 6, strokeWidth: width });
+    expect(circle?.hasAttribute("stroke-width")).toBe(false);
+    width.value = 8;
+    expect(circle?.getAttribute("stroke-width")).toBe("8");
+    renderer.clear();
+  });
+
+  test("cleans up an attaching signal when its ref clears the parent renderer", () => {
+    const target = document.createElement("main");
+    const renderer = new Renderer(target);
+    const unwatched = vi.fn();
+    const content = signal<Child>(undefined, { unwatched });
+    const ref = vi.fn((element: HTMLElement | null) => {
+      if (element) renderer.clear();
+    });
+    content.value = <span ref={ref}>remove</span>;
+    renderer.render(content);
+    expect(target.childNodes).toHaveLength(0);
+    expect(ref.mock.calls).toEqual([[expect.any(HTMLSpanElement)], [null]]);
+    expect(unwatched).toHaveBeenCalledTimes(1);
+    content.value = "unused";
+    expect(target.childNodes).toHaveLength(0);
+  });
+
+  test("keeps controlled selections when a reactive option list changes", () => {
+    const target = document.createElement("main");
+    const renderer = new Renderer(target);
+    const items = signal(["a", "b", "c"]);
+    const choice = signal("b");
+    const options = () =>
+      computed(() =>
+        items.value.map((item) => (
+          <option key={item} value={item}>
+            {item}
+          </option>
+        )),
+      );
+    renderer.render(() => (
+      <>
+        <select value={choice}>
+          <optgroup label="Dynamic options">{options()}</optgroup>
+        </select>
+        <select value="b">{options()}</select>
+      </>
+    ));
+    const [dynamic, fixed] = target.querySelectorAll("select");
+    expect(dynamic?.value).toBe("b");
+    expect(fixed?.value).toBe("b");
+    items.value = ["a", "c"];
+    expect(dynamic?.value).toBe("");
+    expect(fixed?.value).toBe("");
+    items.value = ["a", "b", "c"];
+    expect(dynamic?.value).toBe("b");
+    expect(fixed?.value).toBe("b");
+    choice.value = "c";
+    expect(dynamic?.value).toBe("c");
+    renderer.clear();
+  });
+
+  test("keeps JSX attribute signal values typed", () => {
+    type Input = JSX.IntrinsicElements["input"];
+    expectTypeOf<ReturnType<typeof signal<number>>>().toExtend<Input["value"]>();
+    expectTypeOf<ReturnType<typeof signal<boolean>>>().toExtend<Input["checked"]>();
+    expectTypeOf<ReturnType<typeof signal<string>>>().not.toExtend<Input["checked"]>();
+    expectTypeOf<ReturnType<typeof signal<string>>>().not.toExtend<Input["onInput"]>();
+    expectTypeOf<ReturnType<typeof signal<{ invalid: boolean }>>>().not.toExtend<Child>();
+  });
+
+  test("mounts and releases outlets inside a reactive range", async () => {
+    const frame = new ViewFrame(document.createElement("main"));
+    const show = signal(false);
+    const render = vi.fn();
+    const destroy = vi.fn();
+    class ChildView extends View {
+      protected override init(): void {
+        this.on("destroy", destroy);
+      }
+
+      protected override render() {
+        return <p>child</p>;
+      }
+    }
+    class ParentView extends View {
+      protected override render() {
+        render();
+        return (
+          <section>
+            {computed(() => show.value && <this.Outlet view={ChildView} props={{}} />)}
+          </section>
+        );
+      }
+    }
+
+    await frame.mountView(ParentView, {});
+    expect(frame.children()).toHaveLength(0);
+    show.value = true;
+    await frame.whenReady();
+    expect(frame.children()).toHaveLength(1);
+    expect(frame.element.textContent).toBe("child");
+    show.value = false;
+    expect(frame.children()).toHaveLength(0);
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenCalledTimes(1);
+    frame.destroy();
+  });
+
+  test("tracks reads in view rendering, coalesces writes, and recovers after an error", async () => {
+    const failure = new Error("invalid signal value");
+    const onError = vi.fn();
+    const frame = new ViewFrame(document.createElement("main"), { onError });
+    const count = signal(0);
+    const alternative = signal("alternative");
+    const enabled = signal(true);
+    const renders = vi.fn();
+    class Control extends View {
+      protected override render() {
+        renders();
+        if (!enabled.value) return <p>{alternative.value}</p>;
+        const value = count.value;
+        if (value < 0) throw failure;
+        return <p>{value}</p>;
+      }
+    }
+
+    await frame.mountView(Control, {});
+    count.value = 1;
+    count.value = 2;
+    await frame.whenReady();
+    expect(renders).toHaveBeenCalledTimes(2);
+    expect(frame.element.textContent).toBe("2");
+    count.value = -1;
+    await expect(frame.whenReady()).rejects.toBe(failure);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+    expect(frame.element.textContent).toBe("2");
+
+    enabled.value = false;
+    await frame.whenReady();
+    count.value = 3;
+    await frame.whenReady();
+    expect(renders).toHaveBeenCalledTimes(4);
+    expect(frame.element.textContent).toBe("alternative");
+    frame.destroy();
+    alternative.value = "after destruction";
+    expect(renders).toHaveBeenCalledTimes(4);
+  });
+});

@@ -195,6 +195,7 @@ build-*/
 **/node-headers/
 
 packages/anti-copy/skills
+packages/backbone/skills
 packages/cache/skills
 packages/lit-jsx/skills
 packages/react-signal/skills
