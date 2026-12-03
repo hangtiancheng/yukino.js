@@ -1,6 +1,6 @@
 {
   "name": "@yukino.js/backbone",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "A browser application framework with typed state, routing, and DOM JSX",
   "keywords": [
     "backbone"
