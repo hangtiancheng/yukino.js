@@ -1,6 +1,6 @@
 {
   "name": "@yukino.js/lit-jsx",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "type": "module",
   "description": "A jsx runtime for lit",
   "main": "dist/index.js",
