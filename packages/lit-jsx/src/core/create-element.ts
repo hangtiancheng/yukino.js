@@ -6,6 +6,7 @@ import { styleMap } from "lit/directives/style-map.js";
 import { spread } from "../directives/spread";
 import { selectValue } from "../directives/select-value";
 import { parseProps, parseChildren } from "../utils/element-utils";
+import { unwrapTemplateResult } from "../utils/template-result";
 import {
   defaultElementRegistry,
   resolveNamespace,
@@ -126,9 +127,11 @@ function withTextChildrenAsValue(
 }
 
 function childrenAsText(children: unknown): string | undefined {
-  const childList = Array.isArray(children) ? children : [children];
+  const value = unwrapTemplateResult(children);
+  const childList = Array.isArray(value) ? value : [value];
   let text: string | undefined;
-  for (const child of childList) {
+  for (const item of childList) {
+    const child = unwrapTemplateResult(item);
     if (child == null || typeof child === "boolean") continue;
     if (typeof child !== "string" && typeof child !== "number") {
       return undefined;

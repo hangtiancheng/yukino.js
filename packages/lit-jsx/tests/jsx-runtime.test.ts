@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "lit";
+import { html, noChange, render } from "lit";
+import { isTemplateResult } from "lit/directive-helpers.js";
 import { jsx, Fragment } from "@/jsx-runtime";
 import { customElement } from "@/decorators";
 import type { ClassDescriptor } from "@/types";
@@ -22,6 +23,42 @@ describe("jsx runtime component handling", () => {
     render(jsx(Greeting, { name: "ada" }) as never, container);
     expect(container.querySelector("div")?.textContent).toBe("hi ada");
   });
+
+  it("reuses existing templates and wraps other component results", () => {
+    const template = html`<strong>kept</strong>`;
+    expect(jsx(() => template, {})).toBe(template);
+
+    const text = jsx(() => "plain text", {});
+    expect(isTemplateResult(text)).toBe(true);
+    render(text, container);
+    expect(container.textContent).toBe("plain text");
+
+    const empty = jsx(() => null, {});
+    expect(isTemplateResult(empty)).toBe(true);
+    render(empty, container);
+    expect(container.textContent).toBe("");
+  });
+
+  it.each([
+    { part: "root", wrap: (value: unknown) => value },
+    { part: "child", wrap: (value: unknown) => html`<main>${value}</main>` },
+  ])(
+    "preserves DOM when a component returns noChange in a Lit $part part",
+    ({ wrap }) => {
+      const View = ({ loading }: { loading: boolean }) =>
+        loading ? noChange : html`<input />`;
+
+      render(wrap(jsx(View, { loading: false })), container);
+      const input = container.querySelector("input")!;
+      input.value = "edited";
+
+      const pending = jsx(View, { loading: true });
+      expect(pending).toBe(noChange);
+      render(wrap(pending), container);
+      expect(container.querySelector("input")).toBe(input);
+      expect(input.value).toBe("edited");
+    },
+  );
 
   it("renders fragments as lists of children", () => {
     const fragment = Fragment({
@@ -110,5 +147,18 @@ describe("jsx runtime component handling", () => {
     expect(customElementRegistry.get(UnloadElement)).toBe("unload-jsx-element");
     window.dispatchEvent(new Event("beforeunload"));
     expect(customElementRegistry.size).toBe(0);
+  });
+
+  it("filters component children from a separate JSX runtime instance", async () => {
+    vi.resetModules();
+    const { jsx: otherJSX } = await import("@/jsx-runtime");
+    expect(otherJSX).not.toBe(jsx);
+
+    const Hidden = () => false;
+    render(
+      jsx("a", { children: [otherJSX(Hidden, {}), "visible"] }),
+      container,
+    );
+    expect(container.querySelector("a")?.textContent).toBe("visible");
   });
 });

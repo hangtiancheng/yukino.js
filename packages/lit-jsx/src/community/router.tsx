@@ -1,6 +1,7 @@
 import { LitElement, html, nothing } from "lit";
 import { customElement, property } from "../decorators";
 import { jsx } from "../jsx-runtime";
+import { unwrapTemplateResult } from "../utils/template-result";
 
 export type NavigationState = "idle" | "loading" | "submitting";
 
@@ -581,20 +582,21 @@ export class Router {
     const config = this.match.chain.filter((route) => route.element)[index];
     if (!config?.element) return null;
     if (config === this.match.leaf) return this.renderLeaf();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return jsx(config.element as any, {});
+    return unwrapTemplateResult(jsx(config.element, {}));
   }
 
   renderLeaf(): unknown {
     if (!this.match) return null;
     const leaf = this.match.leaf;
     if (!leaf.element) return null;
-    return jsx(leaf.element, {
-      params: this.getParams(),
-      loaderData: this.loaderData,
-      actionData: this.actionData,
-      navigation: this.navigation,
-    });
+    return unwrapTemplateResult(
+      jsx(leaf.element, {
+        params: this.getParams(),
+        loaderData: this.loaderData,
+        actionData: this.actionData,
+        navigation: this.navigation,
+      }),
+    );
   }
 }
 

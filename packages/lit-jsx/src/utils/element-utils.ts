@@ -1,6 +1,7 @@
 import { html } from "lit/static-html.js";
 import { find, svg } from "property-information";
 import { getNativeEventName } from "./event-utils";
+import { unwrapTemplateResult } from "./template-result";
 import type { ElementRegistry } from "../types";
 import type { ElementNamespace } from "../core/element-registry";
 
@@ -53,8 +54,10 @@ export function parseChildren(
   overrides: ElementRegistry,
 ) {
   const parsedChildren: unknown[] = [];
-  const childList = Array.isArray(children) ? children : [children];
-  for (const child of childList) {
+  const value = unwrapTemplateResult(children);
+  const childList = Array.isArray(value) ? value : [value];
+  for (const item of childList) {
+    const child = unwrapTemplateResult(item);
     if (typeof child === "boolean" || child == null) continue;
     const wrapper = overrides[typeof child];
     parsedChildren.push(

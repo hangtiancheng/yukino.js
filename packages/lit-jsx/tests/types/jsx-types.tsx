@@ -4,7 +4,9 @@
  * `pnpm typecheck`). `@ts-expect-error` lines assert that invalid usage
  * keeps failing to compile.
  */
-import { LitElement } from "../../src/index";
+import { LitElement, noChange, nothing } from "../../src/index";
+import type { TemplateResult } from "../../src/index";
+import { jsx } from "../../src/jsx-runtime";
 import { property } from "../../src/decorators";
 import { Outlet } from "../../src/community/router";
 
@@ -167,3 +169,37 @@ export const foreignElements = (
     </math>
   </>
 );
+
+export const nativeTemplate: TemplateResult = <section />;
+export const registeredTemplate: TemplateResult = <StudentForm />;
+export const sharedNamespaceTemplate: TemplateResult = <a href="/" />;
+export const fragmentTemplate: TemplateResult = (
+  <>
+    <span />
+    <svg />
+  </>
+);
+
+const OptionalLabel = ({
+  shown,
+}: {
+  shown: boolean;
+}): string | typeof nothing => (shown ? "Visible" : nothing);
+
+export function renderOptionalLabel(): TemplateResult {
+  return <OptionalLabel shown={false} />;
+}
+
+export const runtimeTemplate: TemplateResult = jsx(OptionalLabel, {
+  shown: true,
+});
+
+export const runtimeNoChange = jsx((): typeof noChange => noChange, {});
+// @ts-expect-error A direct runtime call can return the noChange sentinel.
+export const runtimeNoChangeAsTemplate: TemplateResult = runtimeNoChange;
+
+export class AnnotatedRender extends LitElement {
+  protected override render(): TemplateResult {
+    return <Greeting name="Yukino" />;
+  }
+}

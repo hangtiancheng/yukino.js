@@ -1,3 +1,4 @@
+import { noChange, type TemplateResult } from "lit";
 import type { RefOrCallback } from "lit/directives/ref.js";
 import type { StyleInfo } from "lit/directives/style-map.js";
 import type {
@@ -8,6 +9,7 @@ import type {
 } from "preact";
 import customElementRegistry from "./utils/custom-element-registry";
 import createElement from "./core/create-element";
+import { toTemplateResult } from "./utils/template-result";
 
 type NativeEventProps<T extends Element> = {
   [EventName in keyof HTMLElementEventMap as `on${Capitalize<EventName>}`]?: (
@@ -138,7 +140,12 @@ type ElementProps<T extends Element, Attributes = object> = Omit<
 
 // eslint-disable-next-line @typescript-eslint/no-namespace -- TypeScript requires this namespace for automatic JSX runtime types.
 export namespace JSX {
-  export type Element = unknown;
+  export type Element = TemplateResult;
+
+  export type ElementType =
+    | keyof IntrinsicElements
+    | ((props: never) => unknown)
+    | (new (...args: never[]) => HTMLElement);
 
   export interface ElementChildrenAttribute {
     children: unknown;
@@ -171,8 +178,24 @@ export namespace JSX {
   };
 }
 
+type JSXResult<T> = T extends string | (new (...args: never[]) => HTMLElement)
+  ? TemplateResult
+  : T extends (...args: never[]) => infer Result
+    ? typeof noChange extends Result
+      ? TemplateResult | typeof noChange
+      : TemplateResult
+    : TemplateResult | typeof noChange;
+
 // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-function jsx(type: string | Function, config: Record<string, unknown>) {
+function jsx<T extends string | Function>(
+  type: T,
+  config: Record<string, unknown>,
+): JSXResult<T>;
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+function jsx(
+  type: string | Function,
+  config: Record<string, unknown>,
+): TemplateResult | typeof noChange {
   if (typeof type === "function") {
     if (type.prototype instanceof HTMLElement) {
       let tagName = customElementRegistry.get(type);
@@ -184,7 +207,9 @@ function jsx(type: string | Function, config: Record<string, unknown>) {
       }
       return createElement(tagName, config);
     }
-    return type(config);
+    const value: unknown = type(config);
+    // Lit needs the sentinel at the original part to keep its current DOM.
+    return value === noChange ? noChange : toTemplateResult(value);
   }
   return createElement(type, config);
 }

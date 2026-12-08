@@ -25,6 +25,8 @@ To use `lit-jsx` simply import from `@yukino.js/lit-jsx` whatever you would othe
 
 TypeScript uses Preact's HTML, SVG, MathML and ARIA attribute types with Lit's event, ref, style and child bindings. Add your own tags to `HTMLElementTagNameMap` to infer their element properties.
 
+The JSX types rely on `JSX.ElementType`, introduced in TypeScript 5.1. This package is tested with TypeScript 6.
+
 There is a similar mechanism for Babel where you would add something like this to your `babel.config.js`:
 
 ```json
@@ -46,7 +48,7 @@ Because Lit relies on legacy class-field semantics, also keep these options enab
 
 ### Rendering
 
-JSX compiles to a Lit `TemplateResult`, so you can render it anywhere a Lit template is expected. The package ships a tiny `createRoot` wrapper for app-style mounting:
+JSX produces a Lit `TemplateResult`, so you can return JSX from a function or `render()` method annotated with `TemplateResult`. A function component can return Lit's `noChange` to keep the currently rendered content. The package ships a small `createRoot` wrapper for app-style mounting.
 
 ```tsx
 import { createRoot } from "@yukino.js/lit-jsx";
