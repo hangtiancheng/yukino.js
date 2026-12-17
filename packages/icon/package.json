@@ -1,0 +1,103 @@
+{
+  "name": "@yukino.js/icon",
+  "type": "module",
+  "description": "A yukino icon library package for react/preact/vue/vanilla.js applications.",
+  "version": "0.0.1",
+  "license": "MIT",
+  "bugs": "https://github.com/hangtiancheng/yukino.js/issues",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hangtiancheng/yukino.js.git",
+    "directory": "packages/icon"
+  },
+  "keywords": [
+    "svg",
+    "icon",
+    "react",
+    "preact",
+    "vue",
+    "vanilla"
+  ],
+  "author": "hangtiancheng",
+  "amdName": "yukino-icon",
+  "main": "dist/cjs/yukino-icon.cjs",
+  "module": "dist/esm/yukino-icon.js",
+  "typings": "dist/yukino-icon.d.ts",
+  "exports": {
+    "./react": {
+      "types": "./dist/react/yukino-icon.d.ts",
+      "module": "./dist/react/esm/yukino-icon.js",
+      "node": "./dist/react/cjs/yukino-icon.cjs",
+      "import": "./dist/react/esm/yukino-icon.js",
+      "require": "./dist/react/cjs/yukino-icon.cjs",
+      "default": "./dist/react/cjs/yukino-icon.cjs"
+    },
+    "./react/icons": {
+      "types": "./dist/react/yukino-icon.d.ts",
+      "module": "./dist/react/esm/yukino-icon.js",
+      "node": "./dist/react/cjs/yukino-icon.cjs",
+      "import": "./dist/react/esm/yukino-icon.js",
+      "require": "./dist/react/cjs/yukino-icon.cjs",
+      "default": "./dist/react/cjs/yukino-icon.cjs"
+    },
+    "./react/icons/*": {
+      "types": "./dist/react/yukino-icon.d.ts",
+      "default": "./dist/react/esm/icons/*.js"
+    },
+    "./react/types": {
+      "types": "./dist/react/yukino-types.d.ts"
+    },
+    "./react/dynamic": {
+      "types": "./react/dynamic.d.ts",
+      "import": "./react/dynamic.js",
+      "default": "./react/dynamic.cjs"
+    },
+    "./react/dynamic.js": {
+      "types": "./react/dynamic.d.ts",
+      "default": "./react/dynamic.js"
+    },
+    "./react/dynamic.cjs": {
+      "types": "./react/dynamic.d.ts",
+      "default": "./react/dynamic.cjs"
+    },
+    "./react/dynamicIconImports": {
+      "types": "./react/dynamicIconImports.d.ts",
+      "default": "./react/dynamicIconImports.js"
+    },
+    "./react/dynamicIconImports.js": {
+      "types": "./react/dynamicIconImports.d.ts",
+      "default": "./react/dynamicIconImports.js"
+    },
+    "./dist/esm/icons/*.js": {
+      "types": "./dist/yukino-icon.d.ts",
+      "default": "./dist/esm/icons/*.js"
+    },
+    "./dist/*": "./dist/*",
+    "./src/*": "./src/*.ts",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "react/dynamic.js",
+    "react/dynamic.cjs",
+    "react/dynamic.d.ts",
+    "react/dynamicIconImports.js",
+    "react/dynamicIconImports.d.ts"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "rolldown",
+    "test": "pnpm build && vitest run",
+    "test:watch": "vitest watch"
+  },
+  "peerDependencies": {
+    "@types/react": "*",
+    "react": "^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
+  }
+}
