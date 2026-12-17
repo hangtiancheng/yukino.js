@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link id="favicon" rel="icon" type="image/svg+xml" />
+    <title>Icon Playground · Yukino Icons</title>
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body class="bg-canvas text-ink antialiased">
+    <header class="bg-panel border-b border-line">
+      <div class="wrap flex items-center justify-between h-17">
+        <div class="flex items-center gap-2.5 font-bold tracking-tight text-lg sm:text-xl">
+          <span id="brand" class="size-9"></span> Yukino Icons
+        </div>
+        <div class="flex items-center gap-3 sm:gap-5 text-sm font-medium">
+          <a
+            class="flex gap-2 items-center hover:text-accent"
+            href="https://github.com/hangtiancheng/yukino.js/tree/main/packages/icon"
+            target="_blank"
+            rel="noreferrer"
+            aria-label="GitHub repository"
+          >
+            <span id="repo-icon"></span><span class="max-[360px]:hidden">GitHub</span>
+          </a>
+          <div class="h-5 w-px bg-line"></div>
+          <button
+            id="theme"
+            class="tool"
+            aria-label="Dark mode"
+            aria-pressed="false"
+            title="Toggle theme"
+          >
+            <svg class="glyph" viewBox="0 0 24 24">
+              <path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap pb-12">
+      <div class="flex flex-wrap items-center justify-between gap-5 py-5 md:py-8">
+        <h1 class="font-bold tracking-[-0.04em] text-[32px]">Icon Playground</h1>
+        <div
+          class="flex gap-1 rounded-xl p-1 bg-muted/10 max-md:w-full"
+          role="group"
+          aria-label="Framework"
+        >
+          <button data-framework="react">React</button>
+          <button data-framework="preact">Preact</button>
+          <button data-framework="vue">Vue</button>
+          <button data-framework="lit">Lit</button>
+          <button data-framework="vanilla" title="Vanilla JS + jQuery 4">Vanilla</button>
+        </div>
+      </div>
+      <div
+        class="grid grid-cols-1 md:grid-cols-[264px_minmax(0,1fr)] lg:grid-cols-[312px_minmax(0,1fr)] gap-4 lg:gap-6 items-start"
+      >
+        <aside class="panel p-3.5 sm:p-5 grid gap-5">
+          <section>
+            <h2>Built-in icons <span id="builtin-count"></span></h2>
+            <div class="gallery grid-cols-4 md:grid-cols-2" id="builtin"></div>
+          </section>
+          <section class="border-t border-line pt-5">
+            <h2>Custom icons <span id="custom-count"></span></h2>
+            <div class="gallery grid-cols-3 sm:max-md:grid-cols-6" id="custom"></div>
+          </section>
+          <button id="register" class="primary">
+            <svg class="glyph" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>Register SVG
+          </button>
+        </aside>
+        <div class="contents md:grid min-w-0 gap-5">
+          <section class="panel overflow-hidden max-md:row-start-1" id="preview">
+            <div class="flex justify-between gap-3 px-4 sm:px-5 py-3 items-center">
+              <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                <h2 id="name" class="truncate text-lg tracking-tight"></h2>
+                <span
+                  class="shrink-0 rounded-md bg-selected text-accent text-xs px-2 py-1 font-medium"
+                  id="kind"
+                ></span>
+              </div>
+              <div class="flex gap-2">
+                <button
+                  id="dots"
+                  class="tool"
+                  title="Toggle grid"
+                  aria-label="Show grid"
+                  aria-pressed="true"
+                >
+                  <svg class="glyph" viewBox="0 0 24 24">
+                    <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+                  </svg>
+                </button>
+                <button id="download" class="tool" title="Download SVG" aria-label="Download SVG">
+                  <svg class="glyph" viewBox="0 0 24 24">
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div
+              id="stage"
+              class="dotted grid h-63 md:h-67 place-items-center border-y border-line"
+              role="img"
+            ></div>
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 p-3 min-[360px]:gap-3.5 min-[360px]:p-4 sm:gap-5 sm:px-6 sm:py-5 text-sm font-medium"
+            >
+              <label class="flex gap-4 flex-1 min-w-50 max-lg:basis-full lg:max-w-85 items-center"
+                >Size
+                <input
+                  class="flex-1 min-w-18"
+                  id="size"
+                  type="range"
+                  min="16"
+                  max="240"
+                  step="4"
+                  value="160"
+                />
+                <output
+                  for="size"
+                  id="pixels"
+                  class="tabular-nums text-xs text-center rounded-lg border border-line w-17 py-1.5"
+                ></output>
+              </label>
+              <div class="flex gap-2 sm:gap-4 items-center">
+                Color
+                <div
+                  class="flex gap-1.5 min-[360px]:gap-2.5 sm:gap-3 items-center"
+                  id="palette"
+                ></div>
+                <span id="fixed" class="text-muted font-normal">Original colors</span>
+              </div>
+              <button
+                id="reset"
+                class="tool"
+                title="Reset size and color"
+                aria-label="Reset size and color"
+              >
+                <svg class="glyph" viewBox="0 0 24 24">
+                  <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />
+                </svg>
+              </button>
+            </div>
+          </section>
+          <section class="panel overflow-hidden">
+            <div
+              class="flex items-center justify-between px-4 sm:px-5 border-b border-line text-xs sm:text-sm"
+            >
+              <div class="flex gap-3 sm:gap-5" role="group" aria-label="Code samples">
+                <button data-tab="usage">Usage</button>
+                <button data-tab="data" id="data-tab">icon-data.ts</button>
+                <button data-tab="svg">SVG</button>
+              </div>
+              <button id="copy" class="tool px-1.5 gap-1.5" aria-label="Copy code">
+                <svg class="glyph size-4" viewBox="0 0 24 24">
+                  <rect x="8" y="8" width="13" height="13" rx="2" />
+                  <path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" />
+                </svg>
+                <span class="max-[360px]:sr-only" aria-live="polite">Copy</span>
+              </button>
+            </div>
+            <pre
+              class="bg-code overflow-auto text-[13px] leading-6 py-4 px-5 max-h-80"
+              tabindex="0"
+            ><code id="code"></code></pre>
+          </section>
+        </div>
+      </div>
+    </main>
+    <dialog
+      id="dialog"
+      aria-labelledby="dialog-title"
+      class="panel m-auto w-[94%] max-w-[500px] p-4 sm:p-6 text-ink text-sm backdrop:bg-slate-950/40 backdrop:backdrop-blur-xs"
+    >
+      <form class="grid gap-5" id="form" novalidate>
+        <div class="flex justify-between items-center">
+          <h2 id="dialog-title">Register a custom SVG</h2>
+          <button class="tool" type="button" id="close" aria-label="Close">
+            <svg class="glyph" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <label class="font-semibold"
+          >Icon name<input
+            class="field mt-2"
+            id="icon-name"
+            required
+            maxlength="40"
+            placeholder="e.g. MyGitHub"
+            autocomplete="off"
+        /></label>
+        <div>
+          <div class="flex items-center gap-2 sm:gap-4 mb-2 font-medium text-accent max-sm:text-xs">
+            <label for="source" class="mr-auto font-semibold text-ink">SVG code</label>
+            <button type="button" id="sample">Use example</button>
+            <button type="button" id="upload">Upload SVG</button>
+            <input hidden type="file" accept=".svg,image/svg+xml" id="file" />
+          </div>
+          <textarea
+            class="field font-mono text-[13px]"
+            id="source"
+            required
+            placeholder='<svg viewBox="0 0 24 24">…</svg>'
+            spellcheck="false"
+            rows="8"
+          ></textarea>
+          <p class="text-muted text-xs leading-5 mt-2">
+            Use paths, groups or basic shapes up to 64 KB. Set fill or stroke to
+            <code>currentColor</code> to enable the color picker. Registered icons last until you
+            refresh the page.
+          </p>
+        </div>
+        <p id="error" role="alert" class="text-red-500 empty:hidden"></p>
+        <button class="primary" type="submit">Register and preview</button>
+      </form>
+    </dialog>
+  </body>
+</html>

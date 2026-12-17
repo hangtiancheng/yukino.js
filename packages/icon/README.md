@@ -9,6 +9,23 @@
 | RIcon  | `r-icon` | [r-icon.svg](icons/r-icon.svg) |
 | RMark  | `r-mark` | [r-mark.svg](icons/r-mark.svg) |
 
+## 交互示例
+
+[Icon Playground](example/) 使用 Vite 和 Tailwind CSS。在仓库根目录安装依赖后，进入 `packages/icon` 执行以下命令。首次运行需先构建 Lit JSX。
+
+```sh
+pnpm --filter @yukino.js/lit-jsx build
+pnpm example
+```
+
+在同一页面切换 React、Preact、Vue、Lit JSX 和 Vanilla JS（jQuery 4），对比相同图标的实际渲染结果和用法。Vite 按需加载 [五个渲染入口](example/renderers/)，切换时卸载上一个实例并保留图标、尺寸和颜色。jQuery 只用于示例。
+
+- 选择内置图标，查看对应框架的具名导入示例。
+- [六个自定义示例](example/icons/) 包括 GitHub、React、Preact、Vue、Lit 和 Vanilla，默认选中 GitHub。点击「Register SVG」后，可以填入 GitHub 示例、粘贴源码或选择本地文件。支持 64 KB 以内的路径、分组和基本形状，使用 `currentColor` 可调色。注册结果仅在当前页面有效。
+- 代码区使用 Shiki 和 Catppuccin Latte / Mocha 主题。将「icon-data.ts」中的内容保存到「Usage」示例旁的同名文件。四个 JSX 入口用 `createIcon(data)` 创建组件，Vanilla 用 `createElement(data)` 创建 SVG，再通过 jQuery 挂载到 `#app`。也可直接下载当前尺寸、颜色的 SVG。
+
+运行 `pnpm example:build` 检查示例类型并生成 `example/dist/`，再运行 `pnpm example:preview` 预览生产构建。
+
 ## React
 
 React 入口使用自动 JSX 运行时，支持 React 16.14、17、18 和 19。已知图标优先使用具名导入。也可通过 `import HMark from "@yukino.js/icon/react/icons/h-mark"` 直接引入单个组件。

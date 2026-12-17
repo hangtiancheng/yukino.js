@@ -188,13 +188,19 @@
     "format": "oxfmt --write",
     "format:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings",
-    "lint:fix": "oxlint --fix"
+    "lint:fix": "oxlint --fix",
+    "example": "pnpm run build && vite example",
+    "example:build": "pnpm run build && tsc --noEmit -p example && vite build example",
+    "example:preview": "vite preview example"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/jquery": "^4.0.1",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@yukino.js/lit-jsx": "workspace:*",
+    "jquery": "^4.1.0",
     "jsdom": "^31.0.1",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
@@ -202,7 +208,10 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rolldown": "^1.4.0",
+    "shiki": "^2.5.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
+    "vite": "^8.4.0",
     "vitest": "5.1.2",
     "vue": "^3.5.45"
   },
