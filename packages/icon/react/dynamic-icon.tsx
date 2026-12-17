@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useState, useRef, type ComponentType, type ReactNode } from "react";
-import { createIconLoader, type IconModule } from "@/dynamic.js";
+import { createIconLoader, type IconModule } from "../shared/dynamic.js";
 import type { IconProps, IconType } from "./types.js";
 import dynamicIconImports, { type IconName } from "./dynamic-icon-imports.js";
 
@@ -18,10 +18,21 @@ const { isIconName, loadIcon, useDynamicIcon } = createIconLoader<IconType>(dyna
 });
 export { isIconName, loadIcon };
 
+// forwardRef, memo and lazy return component objects. Elements and portals are already nodes.
+function isComponent(value: DynamicIconProps["fallback"]): value is ComponentType {
+  if (typeof value === "function") return true;
+  if (!value || typeof value !== "object" || !("$$typeof" in value)) return false;
+  return (
+    value.$$typeof === Symbol.for("react.forward_ref") ||
+    value.$$typeof === Symbol.for("react.memo") ||
+    value.$$typeof === Symbol.for("react.lazy")
+  );
+}
+
 export const DynamicIcon = forwardRef<SVGSVGElement, DynamicIconProps>(
   ({ name, fallback: Fallback = null, onLoadError, ...props }, ref) => {
     const LoadedIcon = useDynamicIcon(name, onLoadError);
-    if (!LoadedIcon) return typeof Fallback === "function" ? <Fallback /> : Fallback;
+    if (!LoadedIcon) return isComponent(Fallback) ? <Fallback /> : Fallback;
     return <LoadedIcon {...props} ref={ref} />;
   },
 );

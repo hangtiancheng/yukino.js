@@ -67,3 +67,41 @@ test("Lit JSX and vanilla render raw SVG definitions", () => {
   }
   root.unmount();
 });
+
+test("vanilla placeholders combine classes and use the final width for stroke scaling", () => {
+  const host = document.createElement("div");
+  host.innerHTML = '<i icon:name="dot" class="small" width="48"></i>';
+  const [svg] = createIcons({
+    root: host,
+    nameAttr: "icon:name",
+    icons: { dot: { nodes: [["circle", { r: 1, key: "first" }]] } },
+    attributes: { class: "all" },
+    absoluteStrokeWidth: true,
+    title: "Dot & <text>",
+  });
+  expect(svg?.getAttribute("class")).toBe("yukino all small");
+  expect(svg?.getAttribute("stroke-width")).toBe("1");
+  expect(svg?.hasAttribute("aria-hidden")).toBe(false);
+  expect(svg?.querySelector("title")?.textContent).toBe("Dot & <text>");
+  expect(svg?.querySelector("circle")?.hasAttribute("key")).toBe(false);
+});
+
+test("Lit updates the same SVG and removes stale listeners and accessible content", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const click = vi.fn();
+  root.render(<LitR title="Before" onClick={click} />);
+  const svg = host.querySelector("svg")!;
+  root.render(
+    <LitR aria-hidden={undefined} size={32}>
+      {false}
+    </LitR>,
+  );
+  expect(host.querySelector("svg")).toBe(svg);
+  expect(svg.querySelector("title")).toBeNull();
+  expect(svg.getAttribute("aria-hidden")).toBe("true");
+  expect(svg.getAttribute("width")).toBe("32");
+  svg.dispatchEvent(new MouseEvent("click"));
+  expect(click).not.toHaveBeenCalled();
+  root.unmount();
+});

@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, type PropsWithChildren } from "react";
-import { mergeConfig, type IconConfig } from "@/shared/provider.js";
+import { mergeConfig, type IconConfig } from "../shared/provider.js";
 
 const IconContext = createContext<IconConfig>({});
 export type IconProviderProps = PropsWithChildren<IconConfig>;

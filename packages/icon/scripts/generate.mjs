@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { parseSvg } from "@/parse-svg.ts";
+import { parseSvg } from "../shared/parse-svg.ts";
 
 function write(file, source) {
   const path = "generated/" + file + ".ts";
@@ -20,16 +20,7 @@ const icons = readdirSync("icons")
       .map((s) => s[0].toUpperCase() + s.slice(1))
       .join("");
     const raw = readFileSync("icons/" + file, "utf8");
-    const { width, height, attributes, nodes } = parseSvg(raw, {
-      requireViewBox: true,
-    });
-    const data = {
-      name,
-      width,
-      height,
-      attributes: { fill: "black", stroke: "none", ...attributes },
-      nodes,
-    };
+    const data = { name, ...parseSvg(raw, { requireViewBox: true }) };
     return { name, id, data, raw };
   });
 if (!icons.length || new Set(icons.map((i) => i.id)).size !== icons.length)

@@ -1,8 +1,8 @@
 /** @jsxImportSource preact */
 import type { JSX, FunctionalComponent, Ref } from "preact";
 import { forwardRef } from "preact/compat";
-import buildIconNode from "@/build-icon-node.js";
-import { iconOptions } from "@/options.js";
+import buildIconNode from "../shared/build-icon-node.js";
+import { iconOptions } from "../shared/options.js";
 import { useIconContext } from "./context.js";
 import type { IconComponentProps, IconData, IconNode, IconProps, IconType } from "./types.js";
 
@@ -19,7 +19,7 @@ function renderNode([tag, attrs, children]: IconNode, index: number): JSX.Elemen
 // compat.forwardRef uses Omit, which would collapse the mutually exclusive IconSource variants.
 export const Icon = forwardRef<SVGSVGElement, IconComponentProps>(
   ({ icon, iconNodes, iconNode, title, children, ...props }, ref) => {
-    const options = iconOptions(props, !!title || children != null, useIconContext());
+    const options = iconOptions(props, title || children, useIconContext());
     const [, attrs, nodes] = buildIconNode(icon ?? { nodes: iconNodes ?? iconNode ?? [] }, options);
     return (
       <svg {...attrs} ref={ref}>

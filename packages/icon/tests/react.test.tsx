@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createRef } from "react";
+import { act, createRef, memo } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { test, expect, vi, afterEach } from "vitest";
@@ -109,4 +109,18 @@ test("errors keep fallback and notify caller", async () => {
   });
   expect(host.textContent).toBe("?");
   expect(error).toHaveBeenCalledOnce();
+});
+
+test("React hides decorative icons with conditional children and absent ARIA values", () => {
+  const markup = renderToStaticMarkup(<HMark aria-hidden={undefined}>{[false, null]}</HMark>);
+  expect(markup).toContain('aria-hidden="true"');
+  expect(renderToStaticMarkup(<HMark aria-hidden={false} />)).toContain('aria-hidden="false"');
+});
+
+test("dynamic fallback accepts a forwarded icon, a memo component or an existing element", () => {
+  for (const fallback of [HMark, memo(HMark), <HMark />]) {
+    expect(renderToStaticMarkup(<DynamicIcon name="r-mark" fallback={fallback} />)).toBe(
+      renderToStaticMarkup(<HMark />),
+    );
+  }
 });

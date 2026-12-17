@@ -1,7 +1,7 @@
 /** @jsxImportSource @yukino.js/lit-jsx */
-import { createRoot } from "@yukino.js/lit-jsx";
+import { nothing, render } from "lit";
 import { createIcon, HIcon, HMark, Icon, icons } from "@yukino.js/icon/lit";
-import { builtinIcons, frameworkIcons, githubIcon, iconLookup, palette } from "#/library.js";
+import { builtinIcons, frameworkIcons, githubIcon, iconLookup, palette } from "./library";
 import {
   frameworks,
   glyphs,
@@ -10,9 +10,15 @@ import {
   tabNames,
   themed,
   type PageProps,
-  type Playground,
-} from "#/playground.js";
-import type { Entry } from "./index.js";
+  createPlayground,
+} from "./playground";
+import {
+  renderers,
+  type Entry,
+  type Framework,
+  type Loaders,
+  type Preview as Renderer,
+} from "./renderers";
 
 const lookup = iconLookup(icons, createIcon);
 
@@ -71,8 +77,8 @@ function Frameworks({ model, state }: PageProps) {
           key={key}
           data-framework={key}
           aria-pressed={state.framework === key}
-          title={key === "vanilla" ? "Vanilla JS + jQuery 4" : undefined}
-          onClick={() => model.switchPage(key)}
+          title={key === "vanilla" ? "Vanilla JS" : undefined}
+          onClick={() => model.switchFramework(key)}
         >
           <Icon
             icon={frameworkIcons[key].data}
@@ -127,9 +133,9 @@ function Gallery({ model, state }: PageProps) {
   );
 }
 
-function Preview({ model, state }: PageProps) {
+function Preview({ model, state, preview }: PageProps & { preview: HTMLElement }) {
   const { selected, size, color, dark } = state;
-  const Graphic = lookup(selected);
+
   return (
     <section className="panel overflow-hidden max-md:row-start-1" id="preview">
       <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
@@ -169,8 +175,13 @@ function Preview({ model, state }: PageProps) {
         role="img"
         aria-label={selected.name + " · " + state.framework}
       >
-        <Graphic size={size} style={{ color: themed(color, dark) }} />
+        {preview}
       </div>
+      {state.previewError && (
+        <p role="alert" className="px-5 pt-3 text-sm text-red-500">
+          {state.previewError}
+        </p>
+      )}
       <div className="controls">
         <label className="size-control">
           Size
@@ -358,9 +369,9 @@ function RegisterDialog({ model, state }: PageProps) {
   );
 }
 
-export function App({ model, state }: PageProps) {
+function App({ model, state, preview }: PageProps & { preview: HTMLElement }) {
   return (
-    <div data-page="lit">
+    <div data-page={state.framework}>
       <Header model={model} state={state} />
       <main className="wrap pb-12">
         <div className="page-heading">
@@ -370,7 +381,7 @@ export function App({ model, state }: PageProps) {
         <div className="workspace">
           <Gallery model={model} state={state} />
           <div className="contents min-w-0 gap-5 md:grid">
-            <Preview model={model} state={state} />
+            <Preview model={model} state={state} preview={preview} />
             <CodePanel model={model} state={state} />
           </div>
         </div>
@@ -380,13 +391,59 @@ export function App({ model, state }: PageProps) {
   );
 }
 
-export function mount(host: HTMLElement, model: Playground) {
-  const root = createRoot(host);
-  const render = () => root.render(<App model={model} state={model.snapshot()} />);
-  render();
-  const unsubscribe = model.subscribe(render);
+// Lit owns the page. A fresh child node isolates each framework's root and DOM bookkeeping.
+export function mount(host: HTMLElement, loaders: Loaders = renderers) {
+  const model = createPlayground(host, switchFramework);
+  let preview = document.createElement("div");
+  let active: Renderer | undefined;
+  let request = 0;
+  let previous: { entry: Entry; size: number; color?: string } | undefined;
+
+  function refresh() {
+    const state = model.snapshot();
+    render(<App model={model} state={state} preview={preview} />, host);
+    const { selected, size, dark } = state;
+    const color = themed(state.color, dark);
+    if (
+      !active ||
+      (previous?.entry === selected && previous.size === size && previous.color === color)
+    )
+      return;
+    active.render(selected, size, color);
+    previous = { entry: selected, size, color };
+  }
+
+  async function switchFramework(framework: Framework) {
+    const id = ++request;
+    if (active && framework === model.snapshot().framework) {
+      if (model.snapshot().previewError) model.setPreviewError("");
+      return;
+    }
+    try {
+      const module = await loaders[framework]();
+      if (id !== request) return;
+      const next = document.createElement("div");
+      next.dataset.renderer = framework;
+      const renderer = module.mount(next);
+      active?.unmount();
+      active = renderer;
+      preview = next;
+      previous = undefined;
+      model.setFramework(framework);
+    } catch (error) {
+      if (id !== request) return;
+      model.setPreviewError(`Could not load ${labels[framework]}. Select it again to retry.`);
+      console.error(error);
+    }
+  }
+
+  const unsubscribe = model.subscribe(refresh);
+  refresh();
+  void switchFramework(model.snapshot().framework);
   return () => {
+    request++;
     unsubscribe();
-    root.unmount();
+    active?.unmount();
+    render(nothing, host);
   };
 }

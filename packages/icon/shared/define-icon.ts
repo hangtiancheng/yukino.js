@@ -7,18 +7,9 @@ export function defineIcon(icon: IconData): IconData;
 export function defineIcon(name: string | IconData, svg?: string): IconData {
   if (typeof name !== "string") return name;
   if (!/^[a-z][a-z0-9_-]*$/i.test(name)) throw new Error("Invalid icon name.");
-  const { attributes, ...geometry } = parseSvg(svg!);
   return {
     name: name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase(),
-    ...geometry,
-    attributes: {
-      fill: "currentColor",
-      stroke: "none",
-      "stroke-width": "1",
-      "stroke-linecap": "butt",
-      "stroke-linejoin": "miter",
-      ...attributes,
-    },
+    ...parseSvg(svg!),
   };
 }
 

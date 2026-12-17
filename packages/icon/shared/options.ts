@@ -1,9 +1,14 @@
 import type { BuildParams, IconOptions, SVGProps } from "./types.js";
-import { hasA11yProp, mergeClasses } from "./utils.js";
+import { mergeClasses } from "./utils.js";
+
+function hasContent(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasContent);
+  return value != null && typeof value !== "boolean" && value !== "";
+}
 
 export function iconOptions(
   props: IconOptions & SVGProps,
-  hasChildren: boolean,
+  children: unknown,
   defaults: IconOptions = {},
 ): BuildParams {
   const {
@@ -29,6 +34,6 @@ export function iconOptions(
     className: mergeClasses(defaults.className, className),
     includeDefaultClasses,
     attributes,
-    hasA11yProp: hasChildren || hasA11yProp(attributes),
+    hasA11yProp: hasContent(children) || undefined,
   };
 }

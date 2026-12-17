@@ -17,3 +17,10 @@ export const renderers = {
 };
 
 export type Framework = keyof typeof renderers;
+
+export interface Preview {
+  render(entry: Entry, size: number, color?: string): void;
+  unmount(): void;
+}
+
+export type Loaders = Record<Framework, () => Promise<{ mount(host: HTMLElement): Preview }>>;

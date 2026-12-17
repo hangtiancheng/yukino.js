@@ -1,8 +1,8 @@
 /** @jsxImportSource vue */
 import { normalizeClass, type FunctionalComponent, type SVGAttributes, type VNode } from "vue";
-import buildIconNode from "@/shared/build-icon-node.js";
-import { iconOptions } from "@/shared/options.js";
-import type { IconData, IconNode, IconOptions, IconSource } from "@/shared/types.js";
+import buildIconNode from "../shared/build-icon-node.js";
+import { iconOptions } from "../shared/options.js";
+import type { IconData, IconNode, IconOptions, IconSource } from "../shared/types.js";
 
 export type IconProps = Omit<SVGAttributes, keyof IconOptions | "children"> &
   IconOptions & { title?: string };
@@ -19,7 +19,7 @@ export const Icon: FunctionalComponent<IconComponentProps> = (
   const extra = slots.default?.() ?? [];
   const options = iconOptions(
     { ...attrs, ...props, class: normalizeClass(attrs.class) },
-    !!title || extra.length > 0,
+    title || extra,
   );
   const [, svgAttrs, nodes] = buildIconNode(
     icon ?? { nodes: iconNodes ?? iconNode ?? [] },

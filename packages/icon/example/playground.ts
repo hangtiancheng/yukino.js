@@ -9,9 +9,9 @@ import {
   neutral,
   sample,
 } from "./library";
-import type { Entry, Framework } from "./renderers";
+import { renderers, type Entry, type Framework } from "./renderers";
 
-export const frameworks = ["react", "preact", "vue", "lit", "vanilla"] as const;
+export const frameworks = Object.keys(renderers) as Framework[];
 export const tabs = ["usage", "data", "svg"] as const;
 export const tabNames = { usage: "Usage", data: "icon-data.ts", svg: "SVG" };
 export const labels = {
@@ -37,6 +37,7 @@ export function themed(value: string | undefined, dark: boolean) {
 
 export interface State {
   framework: Framework;
+  previewError: string;
   custom: Entry[];
   selected: Entry;
   size: number;
@@ -55,11 +56,14 @@ export interface PageProps {
   state: State;
 }
 
-// The five pages share data and actions. Each runtime owns its entire rendered tree.
-export function createPlayground(switchPage: (framework: Framework) => void) {
+export function createPlayground(
+  host: HTMLElement,
+  switchFramework: (framework: Framework) => void,
+) {
   const listeners = new Set<() => void>();
   let state: State = {
     framework: "react",
+    previewError: "",
     custom: customIcons,
     selected: githubIcon,
     size: 160,
@@ -112,7 +116,7 @@ export function createPlayground(switchPage: (framework: Framework) => void) {
       await navigator.clipboard.writeText(text);
     } catch {
       if (current !== revision) return;
-      const code = document.getElementById("code");
+      const code = host.querySelector("#code");
       if (code) window.getSelection()?.selectAllChildren(code);
       copyLabel = "Copy manually";
     }
@@ -153,7 +157,7 @@ export function createPlayground(switchPage: (framework: Framework) => void) {
         tab: "usage",
         error: "",
       });
-      document.getElementById("preview")?.scrollIntoView?.({ block: "nearest" });
+      host.querySelector("#preview")?.scrollIntoView?.({ block: "nearest" });
     } catch (reason) {
       notify({ error: (reason as Error).message });
     }
@@ -191,8 +195,9 @@ export function createPlayground(switchPage: (framework: Framework) => void) {
         listeners.delete(listener);
       };
     },
-    switchPage,
-    setFramework: (framework: Framework) => update({ framework }),
+    switchFramework,
+    setFramework: (framework: Framework) => update({ framework, previewError: "" }),
+    setPreviewError: (previewError: string) => notify({ previewError }),
     toggleTheme: () => setTheme(!state.dark),
     toggleGrid: () => notify({ grid: !state.grid }),
     select: (selected: Entry) =>
@@ -207,7 +212,7 @@ export function createPlayground(switchPage: (framework: Framework) => void) {
     setTab: (tab: CodeTab) => update({ tab }),
     open() {
       notify({ error: "" });
-      document.querySelector<HTMLDialogElement>("#dialog")!.showModal();
+      host.querySelector<HTMLDialogElement>("#dialog")!.showModal();
     },
     useSample(form: HTMLFormElement) {
       const { name, source } = fields(form);

@@ -1,6 +1,6 @@
 import { forwardRef, type JSX } from "react";
-import buildIconForReact from "@/shared/build-icon-for-react.js";
-import { iconOptions } from "@/shared/options.js";
+import buildIconForReact from "../shared/build-icon-for-react.js";
+import { iconOptions } from "../shared/options.js";
 import { useIconContext } from "./context.js";
 import type { IconComponentProps, IconData, IconNode, IconProps, IconType } from "./types.js";
 
@@ -16,7 +16,7 @@ function renderNode([tag, attrs, children]: IconNode, index: number): JSX.Elemen
 
 export const Icon = forwardRef<SVGSVGElement, IconComponentProps>(
   ({ icon, iconNodes, iconNode, title, children, ...props }, ref) => {
-    const options = iconOptions(props, !!title || children != null, useIconContext());
+    const options = iconOptions(props, title || children, useIconContext());
     const [, attrs, nodes] = buildIconForReact(
       icon ?? { nodes: iconNodes ?? iconNode ?? [] },
       options,

@@ -5,9 +5,7 @@
     "moduleResolution": "Bundler",
     "types": ["vite/client", "node"],
     "noEmit": true,
-    "paths": {
-      "#/*": ["./*"]
-    }
+    "jsxImportSource": "@yukino.js/lit-jsx"
   },
-  "include": ["**/*.ts", "**/*.tsx", "**/*.vue"]
+  "include": ["**/*.ts", "**/*.tsx"]
 }

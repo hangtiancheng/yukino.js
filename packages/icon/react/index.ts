@@ -1,4 +1,4 @@
-import { withSvg } from "@/shared/define-icon.js";
+import { withSvg } from "../shared/define-icon.js";
 import { createIcon as createComponent } from "./icon.js";
 
 export * from "./context.js";

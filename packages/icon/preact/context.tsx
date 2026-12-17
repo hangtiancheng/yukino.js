@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { createContext, type ComponentChildren } from "preact";
 import { useContext, useMemo } from "preact/hooks";
-import { mergeConfig, type IconConfig } from "@/provider.js";
+import { mergeConfig, type IconConfig } from "../shared/provider.js";
 
 const IconContext = createContext<IconConfig>({});
 export type IconProviderProps = IconConfig & { children?: ComponentChildren };

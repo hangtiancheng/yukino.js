@@ -1,8 +1,5 @@
 import { readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "rolldown";
-
-const src = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 const input: Record<string, string> = {};
 for (const target of ["react", "preact"]) {
@@ -21,12 +18,6 @@ for (const file of readdirSync("generated", {
 export default defineConfig({
   input,
   external: ["fast-xml-parser", /^(react|preact|vue|@yukino\.js\/lit-jsx)(\/|$)/],
-  resolve: {
-    alias: {
-      "@": src("./src"),
-      "#": src("./src/example"),
-    },
-  },
   output: (["esm", "cjs"] as const).map((format) => {
     const ext = format === "esm" ? "js" : "cjs";
     return {

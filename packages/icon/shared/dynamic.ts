@@ -1,4 +1,4 @@
-import type { IconName } from "@/generated/names.js";
+import type { IconName } from "../generated/names.js";
 import type { IconData } from "./types.js";
 
 export interface IconModule<Component> {

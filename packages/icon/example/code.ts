@@ -7,11 +7,10 @@ export function snippets(entry: Entry, framework: Framework, size: number, color
   const registration = builtin ? "" : `const ${name} = createIcon("${name}", source);\n`;
   let usage: string;
   if (framework === "vanilla") {
-    usage = `import $ from "jquery";
-import { createElement, ${builtin ?? "createIcon"} } from "@yukino.js/icon/vanilla";
+    usage = `import { createElement, ${builtin ?? "createIcon"} } from "@yukino.js/icon/vanilla";
 ${source}
 ${registration}const svg = createElement(${name}, { size: ${size} });
-$("#app").empty().append($(svg)${color ? `.css("color", "${color}")` : ""});`;
+${color ? `svg.style.color = "${color}";\n` : ""}document.getElementById("app").replaceChildren(svg);`;
   } else if (framework === "vue") {
     const style = color ? ` style="color: ${color}"` : "";
     usage = `<script setup lang="ts">

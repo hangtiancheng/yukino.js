@@ -143,7 +143,13 @@ export function parseSvg(source: string, { requireViewBox = false } = {}) {
   return {
     width,
     height,
+    // Use the same fill and stroke defaults for generated and runtime SVG imports.
     attributes: {
+      fill: "currentColor",
+      stroke: "none",
+      "stroke-width": "1",
+      "stroke-linecap": "butt",
+      "stroke-linejoin": "miter",
       viewBox,
       ...props(attrs, true),
     },

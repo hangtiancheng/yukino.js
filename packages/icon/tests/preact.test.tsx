@@ -100,3 +100,10 @@ test("Preact creates an icon directly from SVG", () => {
   expect(host.querySelector("svg")?.getAttribute("width")).toBe("32");
   expect(host.querySelector("g > circle")?.getAttribute("r")).toBe("5");
 });
+
+test("Preact restores decorative defaults when the label and children are removed", () => {
+  render(<HMark aria-label="H" />, host);
+  expect(host.firstElementChild?.hasAttribute("aria-hidden")).toBe(false);
+  render(<HMark aria-hidden={undefined}>{false}</HMark>, host);
+  expect(host.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+});
