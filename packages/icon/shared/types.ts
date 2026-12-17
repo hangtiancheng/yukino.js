@@ -1,94 +1,40 @@
 export type SVGProps = Record<string, unknown>;
 
-/**
- * A icon node.
- */
-export type IconNode<
-  Name extends string = string,
-  Props extends SVGProps = SVGProps,
-> =
-  | [name: Name, attributes: Props]
-  | [name: Name, attributes: Props, children: IconNode<Name, Props>[]];
+export type IconNode<Name extends string = string, Props extends SVGProps = SVGProps> = readonly [
+  tag: Name,
+  attributes: Props,
+  children?: readonly IconNode<Name, Props>[],
+];
 
-/**
- * A icon object that fully describes an icon to be displayed.
- */
+export interface IconData<Name extends string = string, Props extends SVGProps = SVGProps> {
+  name?: string;
+  nodes: readonly IconNode<Name, Props>[];
+  aliases?: readonly string[];
+  size?: number;
+  width?: number;
+  height?: number;
+  attributes?: SVGProps;
+}
 
-export type IconData<
-  Name extends string = string,
-  Props extends SVGProps = SVGProps,
-> = {
-  name?: string | undefined;
-  nodes: IconNode<Name, Props>[];
-  aliases?: string[] | undefined;
-} & (
-  | {
-      size?: number | undefined;
-      width?: never;
-      height?: never;
-    }
-  | {
-      size?: never;
-      width?: number | undefined;
-      height?: number | undefined;
-    }
-);
-
-/**
- * Build parameters for creating a icon instance for display.
- */
-export type BuildParams<Props extends SVGProps = SVGProps> = {
-  /**
-   * The color of the icon.
-   */
-  color?: string | undefined;
-  /**
-   * The stroke width.
-   */
-  strokeWidth?: string | number | undefined;
-  /**
-   * Whether to use absolute stroke width.
-   * @deprecated Use `nonScalingStroke` instead.
-   */
+export interface IconOptions {
+  color?: string;
+  size?: string | number;
+  width?: string | number;
+  height?: string | number;
+  strokeWidth?: string | number;
   absoluteStrokeWidth?: boolean;
-  /**
-   * Adds [`vector-effect="non-scaling-stroke"`](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/vector-effect) to child elements.
-   */
-  nonScalingStroke?: boolean | undefined;
-  /**
-   * Extra CSS class names to pass to the SVG element.
-   */
+  nonScalingStroke?: boolean;
   className?: string;
-  /**
-   * Include default classNames on the SVG element.
-   *
-   * @default true
-   */
   includeDefaultClasses?: boolean;
-  /**
-   * Whether the rendered icon already has accessibility props.
-   * If false, `aria-hidden="true"` is added automatically.
-   *
-   * @default true
-   */
+}
+
+export interface BuildParams extends IconOptions {
   hasA11yProp?: boolean;
-  /**
-   * Any extra attributes to pass to the SVG element.
-   */
-  attributes?: Props;
-  /**
-   * The attribute names to use for various HTML attributes.
-   */
+  attributes?: SVGProps;
   attributeNames?: Record<string, string>;
-} & (
-  | {
-      size?: string | number | undefined | null;
-      width?: never;
-      height?: never;
-    }
-  | {
-      size?: never;
-      width?: string | number | undefined | null;
-      height?: string | number | undefined | null;
-    }
-);
+}
+
+export type IconSource =
+  | { icon: IconData; iconNodes?: never; iconNode?: never }
+  | { iconNodes: readonly IconNode[]; icon?: never; iconNode?: never }
+  | { iconNode: readonly IconNode[]; icon?: never; iconNodes?: never };

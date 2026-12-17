@@ -1,0 +1,54 @@
+/** @jsxImportSource @yukino.js/lit-jsx */
+// @vitest-environment jsdom
+import { createRoot } from "@yukino.js/lit-jsx";
+import { h, createApp } from "vue";
+import { test, expect, vi } from "vitest";
+import { RIcon, createIcons, createElement } from "@yukino.js/icon";
+import { RIcon as VueR } from "@yukino.js/icon/vue";
+import { RIcon as LitR } from "@yukino.js/icon/lit";
+
+function check(host: HTMLElement, click: ReturnType<typeof vi.fn>) {
+  const svg = host.querySelector("svg")!;
+  expect(svg.getAttribute("class")).toBe("yukino yukino-r-icon sample");
+  expect(svg.getAttribute("width")).toBe("34");
+  expect(svg.getAttribute("viewBox")).toBe("0 0 256 256");
+  expect(svg.hasAttribute("aria-hidden")).toBe(false);
+  expect(svg.querySelectorAll("g path")).toHaveLength(4);
+  expect(svg.querySelector("path")?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+  svg.dispatchEvent(new MouseEvent("click"));
+  expect(click).toHaveBeenCalledOnce();
+}
+
+test("Lit JSX renders SVG and applies listeners", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const click = vi.fn();
+  root.render(<LitR size={34} className="sample" title="Rico" onClick={click} />);
+  check(host, click);
+  expect(host.querySelector("svg > title")?.textContent).toBe("Rico");
+  root.unmount();
+});
+test("Vue supports slots, classes and listeners", () => {
+  const host = document.createElement("div");
+  const click = vi.fn();
+  const app = createApp(() =>
+    h(VueR, { size: 34, class: { sample: true }, onClick: click }, () => h("title", "Rico")),
+  );
+  app.mount(host);
+  check(host, click);
+  expect(host.textContent).toBe("Rico");
+  app.unmount();
+});
+test("vanilla placeholders are scoped, idempotent and preserve attributes", () => {
+  const host = document.createElement("div");
+  host.innerHTML =
+    '<i data-yukino="r-icon" class="sample" aria-label="r"></i><i data-yukino="missing"></i>';
+  const options = { root: host, icons: { RIcon }, size: 34 };
+  const [el] = createIcons(options);
+  const click = vi.fn();
+  el!.addEventListener("click", click);
+  check(host, click);
+  expect(createIcons(options)).toHaveLength(0);
+  expect(host.querySelectorAll("i")).toHaveLength(1);
+  expect(createElement(RIcon).getAttribute("stroke")).toBe("none");
+});

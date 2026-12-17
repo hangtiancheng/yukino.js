@@ -1,102 +1,232 @@
 {
   "name": "@yukino.js/icon",
-  "type": "module",
-  "description": "A yukino icon library package for react/preact/vue/vanilla.js applications.",
   "version": "0.0.1",
-  "license": "MIT",
+  "description": "Yukino SVG icons for React, Preact, vanilla JavaScript, Lit JSX and Vue.",
+  "keywords": [
+    "icon",
+    "lit",
+    "preact",
+    "react",
+    "svg",
+    "vanilla",
+    "vue"
+  ],
   "bugs": "https://github.com/hangtiancheng/yukino.js/issues",
+  "license": "MIT",
+  "author": "hangtiancheng",
   "repository": {
     "type": "git",
     "url": "https://github.com/hangtiancheng/yukino.js.git",
     "directory": "packages/icon"
   },
-  "keywords": [
-    "svg",
-    "icon",
-    "react",
-    "preact",
-    "vue",
-    "vanilla"
-  ],
-  "author": "hangtiancheng",
-  "amdName": "yukino-icon",
-  "main": "dist/cjs/yukino-icon.cjs",
-  "module": "dist/esm/yukino-icon.js",
-  "typings": "dist/yukino-icon.d.ts",
-  "exports": {
-    "./react": {
-      "types": "./dist/react/yukino-icon.d.ts",
-      "module": "./dist/react/esm/yukino-icon.js",
-      "node": "./dist/react/cjs/yukino-icon.cjs",
-      "import": "./dist/react/esm/yukino-icon.js",
-      "require": "./dist/react/cjs/yukino-icon.cjs",
-      "default": "./dist/react/cjs/yukino-icon.cjs"
-    },
-    "./react/icons": {
-      "types": "./dist/react/yukino-icon.d.ts",
-      "module": "./dist/react/esm/yukino-icon.js",
-      "node": "./dist/react/cjs/yukino-icon.cjs",
-      "import": "./dist/react/esm/yukino-icon.js",
-      "require": "./dist/react/cjs/yukino-icon.cjs",
-      "default": "./dist/react/cjs/yukino-icon.cjs"
-    },
-    "./react/icons/*": {
-      "types": "./dist/react/yukino-icon.d.ts",
-      "default": "./dist/react/esm/icons/*.js"
-    },
-    "./react/types": {
-      "types": "./dist/react/yukino-types.d.ts"
-    },
-    "./react/dynamic": {
-      "types": "./react/dynamic.d.ts",
-      "import": "./react/dynamic.js",
-      "default": "./react/dynamic.cjs"
-    },
-    "./react/dynamic.js": {
-      "types": "./react/dynamic.d.ts",
-      "default": "./react/dynamic.js"
-    },
-    "./react/dynamic.cjs": {
-      "types": "./react/dynamic.d.ts",
-      "default": "./react/dynamic.cjs"
-    },
-    "./react/dynamicIconImports": {
-      "types": "./react/dynamicIconImports.d.ts",
-      "default": "./react/dynamicIconImports.js"
-    },
-    "./react/dynamicIconImports.js": {
-      "types": "./react/dynamicIconImports.d.ts",
-      "default": "./react/dynamicIconImports.js"
-    },
-    "./dist/esm/icons/*.js": {
-      "types": "./dist/yukino-icon.d.ts",
-      "default": "./dist/esm/icons/*.js"
-    },
-    "./dist/*": "./dist/*",
-    "./src/*": "./src/*.ts",
-    "./package.json": "./package.json"
-  },
-  "sideEffects": false,
   "files": [
     "dist",
-    "react/dynamic.js",
-    "react/dynamic.cjs",
-    "react/dynamic.d.ts",
-    "react/dynamicIconImports.js",
-    "react/dynamicIconImports.d.ts"
+    "icons"
   ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/vanilla/index.cjs",
+  "module": "./dist/vanilla/index.js",
+  "types": "./dist/types/generated/vanilla/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/generated/vanilla/index.d.ts",
+      "import": "./dist/vanilla/index.js",
+      "require": "./dist/vanilla/index.cjs"
+    },
+    "./vanilla": {
+      "types": "./dist/types/generated/vanilla/index.d.ts",
+      "import": "./dist/vanilla/index.js",
+      "require": "./dist/vanilla/index.cjs"
+    },
+    "./vanilla/icons": {
+      "types": "./dist/types/generated/vanilla/icons/index.d.ts",
+      "import": "./dist/vanilla/icons/index.js",
+      "require": "./dist/vanilla/icons/index.cjs"
+    },
+    "./vanilla/icons/*": {
+      "types": "./dist/types/generated/vanilla/icons/*.d.ts",
+      "import": "./dist/vanilla/icons/*.js",
+      "require": "./dist/vanilla/icons/*.cjs"
+    },
+    "./react": {
+      "types": "./dist/types/generated/react/index.d.ts",
+      "import": "./dist/react/index.js",
+      "require": "./dist/react/index.cjs"
+    },
+    "./preact": {
+      "types": "./dist/types/generated/preact/index.d.ts",
+      "import": "./dist/preact/index.js",
+      "require": "./dist/preact/index.cjs"
+    },
+    "./react/icons": {
+      "types": "./dist/types/generated/react/icons/index.d.ts",
+      "import": "./dist/react/icons/index.js",
+      "require": "./dist/react/icons/index.cjs"
+    },
+    "./preact/icons": {
+      "types": "./dist/types/generated/preact/icons/index.d.ts",
+      "import": "./dist/preact/icons/index.js",
+      "require": "./dist/preact/icons/index.cjs"
+    },
+    "./react/icons/*": {
+      "types": "./dist/types/generated/react/icons/*.d.ts",
+      "import": "./dist/react/icons/*.js",
+      "require": "./dist/react/icons/*.cjs"
+    },
+    "./preact/icons/*": {
+      "types": "./dist/types/generated/preact/icons/*.d.ts",
+      "import": "./dist/preact/icons/*.js",
+      "require": "./dist/preact/icons/*.cjs"
+    },
+    "./vue": {
+      "types": "./dist/types/generated/vue/index.d.ts",
+      "import": "./dist/vue/index.js",
+      "require": "./dist/vue/index.cjs"
+    },
+    "./vue/icons": {
+      "types": "./dist/types/generated/vue/icons/index.d.ts",
+      "import": "./dist/vue/icons/index.js",
+      "require": "./dist/vue/icons/index.cjs"
+    },
+    "./vue/icons/*": {
+      "types": "./dist/types/generated/vue/icons/*.d.ts",
+      "import": "./dist/vue/icons/*.js",
+      "require": "./dist/vue/icons/*.cjs"
+    },
+    "./lit": {
+      "types": "./dist/types/generated/lit/index.d.ts",
+      "import": "./dist/lit/index.js",
+      "require": "./dist/lit/index.cjs"
+    },
+    "./lit/icons": {
+      "types": "./dist/types/generated/lit/icons/index.d.ts",
+      "import": "./dist/lit/icons/index.js",
+      "require": "./dist/lit/icons/index.cjs"
+    },
+    "./lit/icons/*": {
+      "types": "./dist/types/generated/lit/icons/*.d.ts",
+      "import": "./dist/lit/icons/*.js",
+      "require": "./dist/lit/icons/*.cjs"
+    },
+    "./static": {
+      "types": "./dist/types/generated/static/index.d.ts",
+      "import": "./dist/static/index.js",
+      "require": "./dist/static/index.cjs"
+    },
+    "./static/icons": {
+      "types": "./dist/types/generated/static/icons/index.d.ts",
+      "import": "./dist/static/icons/index.js",
+      "require": "./dist/static/icons/index.cjs"
+    },
+    "./static/icons/*": {
+      "types": "./dist/types/generated/static/icons/*.d.ts",
+      "import": "./dist/static/icons/*.js",
+      "require": "./dist/static/icons/*.cjs"
+    },
+    "./icons": {
+      "types": "./dist/types/generated/vanilla/icons/index.d.ts",
+      "import": "./dist/vanilla/icons/index.js",
+      "require": "./dist/vanilla/icons/index.cjs"
+    },
+    "./icons/*": {
+      "types": "./dist/types/generated/vanilla/icons/*.d.ts",
+      "import": "./dist/vanilla/icons/*.js",
+      "require": "./dist/vanilla/icons/*.cjs"
+    },
+    "./react/types": {
+      "types": "./dist/types/react/types.d.ts"
+    },
+    "./preact/types": {
+      "types": "./dist/types/preact/types.d.ts"
+    },
+    "./react/dynamic.js": {
+      "types": "./dist/types/react/dynamic-icon.d.ts",
+      "import": "./dist/react/dynamic.js",
+      "require": "./dist/react/dynamic.cjs"
+    },
+    "./react/dynamic": {
+      "types": "./dist/types/react/dynamic-icon.d.ts",
+      "import": "./dist/react/dynamic.js",
+      "require": "./dist/react/dynamic.cjs"
+    },
+    "./preact/dynamic": {
+      "types": "./dist/types/preact/dynamic-icon.d.ts",
+      "import": "./dist/preact/dynamic.js",
+      "require": "./dist/preact/dynamic.cjs"
+    },
+    "./react/dynamic.cjs": {
+      "types": "./dist/types/react/dynamic-icon.d.ts",
+      "default": "./dist/react/dynamic.cjs"
+    },
+    "./react/dynamicIconImports.js": {
+      "types": "./dist/types/react/dynamic-icon-imports.d.ts",
+      "import": "./dist/react/dynamicIconImports.js",
+      "require": "./dist/react/dynamicIconImports.cjs"
+    },
+    "./react/dynamicIconImports": {
+      "types": "./dist/types/react/dynamic-icon-imports.d.ts",
+      "import": "./dist/react/dynamicIconImports.js",
+      "require": "./dist/react/dynamicIconImports.cjs"
+    },
+    "./preact/dynamicIconImports": {
+      "types": "./dist/types/preact/dynamic-icon-imports.d.ts",
+      "import": "./dist/preact/dynamicIconImports.js",
+      "require": "./dist/preact/dynamicIconImports.cjs"
+    },
+    "./static/icons/*.svg": "./icons/*.svg",
+    "./icons/*.svg": "./icons/*.svg",
+    "./package.json": "./package.json"
+  },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "build": "rolldown",
-    "test": "pnpm build && vitest run",
-    "test:watch": "vitest watch"
+    "generate": "node scripts/generate.mjs",
+    "build": "pnpm run generate && rolldown -c && tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build",
+    "typecheck": "pnpm run generate && tsc --noEmit",
+    "test": "pnpm run build && tsc -p tests --noEmit && vitest run",
+    "test:watch": "pnpm run build && vitest",
+    "format": "oxfmt --write",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --fix"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@yukino.js/lit-jsx": "workspace:*",
+    "jsdom": "^31.0.1",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "preact": "10.29.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "rolldown": "^1.4.0",
+    "typescript": "^6.0.3",
+    "vitest": "5.1.2",
+    "vue": "^3.5.45"
   },
   "peerDependencies": {
-    "@types/react": "*",
-    "react": "^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0"
+    "@types/react": ">=16.14",
+    "@yukino.js/lit-jsx": "^0.0.4",
+    "preact": "^10.5.0",
+    "react": "^16.14.0 || ^17 || ^18 || ^19",
+    "vue": "^3.3.0"
   },
   "peerDependenciesMeta": {
     "@types/react": {
+      "optional": true
+    },
+    "@yukino.js/lit-jsx": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "preact": {
       "optional": true
     }
   }

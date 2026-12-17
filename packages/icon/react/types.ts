@@ -1,23 +1,8 @@
-import type { SVGProps, ForwardRefExoticComponent, RefAttributes } from "react";
-import type {
-  IconData as SharedIconData,
-  IconNode as SharedIconNode,
-} from "../shared/types";
+import type { ComponentPropsWithoutRef, ForwardRefExoticComponent, RefAttributes } from "react";
+import type { IconOptions, IconSource } from "../shared/types.js";
 
-export type SVGAttributes = Partial<SVGProps<SVGSVGElement>>;
-
-type ElementAttributes = RefAttributes<SVGAttributes> & SVGAttributes;
-
-export type IconData = SharedIconData<string, SVGAttributes>;
-
-export type IconNode = SharedIconNode<string, SVGAttributes>;
-
-export interface IconProps extends ElementAttributes {
-  size?: string | number | undefined;
-  absoluteStrokeWidth?: boolean | undefined;
-  nonScalingStroke?: boolean | undefined;
-}
-
-export type IconType = ForwardRefExoticComponent<
-  Omit<IconProps, "ref"> & RefAttributes<SVGAttributes>
->;
+export type { IconData, IconNode } from "../shared/types.js";
+export type SVGAttributes = ComponentPropsWithoutRef<"svg">;
+export type IconProps = Omit<SVGAttributes, keyof IconOptions> & IconOptions & { title?: string };
+export type IconComponentProps = IconProps & IconSource;
+export type IconType = ForwardRefExoticComponent<IconProps & RefAttributes<SVGSVGElement>>;
