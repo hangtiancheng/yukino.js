@@ -1,5 +1,9 @@
 import tailwindcss from "@tailwindcss/vite";
+import vue from "@vitejs/plugin-vue";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+
+const src = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
 export default defineConfig({
   base: "./",
@@ -18,5 +22,10 @@ export default defineConfig({
       },
     },
   },
-  plugins: [tailwindcss()],
+  plugins: [vue(), tailwindcss()],
+  resolve: {
+    alias: {
+      "#": src("./"),
+    },
+  },
 });

@@ -1,8 +1,8 @@
 /** @jsxImportSource @yukino.js/lit-jsx */
 import type { JSX } from "@yukino.js/lit-jsx/jsx-runtime";
-import buildIconNode from "../shared/build-icon-node.js";
-import { iconOptions } from "../shared/options.js";
-import type { IconData, IconNode, IconOptions, IconSource } from "../shared/types.js";
+import buildIconNode from "@/shared/build-icon-node.js";
+import { iconOptions } from "@/shared/options.js";
+import type { IconData, IconNode, IconOptions, IconSource } from "@/types.js";
 
 export type IconProps = JSX.IntrinsicElements["svg"] & IconOptions & { title?: string };
 export type IconComponentProps = IconProps & IconSource;

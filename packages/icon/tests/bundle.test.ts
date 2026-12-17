@@ -39,7 +39,9 @@ test.each(["react", "preact", "vue", "lit"])(
     for (const id of chunk.imports)
       expect(id === runtime || id.startsWith(runtime + "/")).toBe(true);
     expect(chunk.code).toContain("h-mark");
-    expect(chunk.code).not.toMatch(/h-icon|r-mark|r-icon/);
+    expect(chunk.code).not.toMatch(
+      /h-icon|r-mark|r-icon|fast-xml-parser|XMLParser|Unsupported element/,
+    );
   },
 );
 test.each(["react", "preact"])(

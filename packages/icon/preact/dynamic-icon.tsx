@@ -2,7 +2,7 @@
 import type { VNode, ComponentType } from "preact";
 import { forwardRef } from "preact/compat";
 import { useEffect, useState, useRef } from "preact/hooks";
-import { createIconLoader, type IconModule } from "../shared/dynamic.js";
+import { createIconLoader, type IconModule } from "@/dynamic.js";
 import type { IconProps, IconType } from "./types.js";
 import dynamicIconImports, { type IconName } from "./dynamic-icon-imports.js";
 

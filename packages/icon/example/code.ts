@@ -3,18 +3,27 @@ import type { Entry, Framework } from "./renderers";
 
 export function snippets(entry: Entry, framework: Framework, size: number, color?: string) {
   const { name, builtin, data } = entry;
-  const source = builtin ? "" : 'import data from "./icon-data";\n';
+  const source = builtin ? "" : `import source from "./${entry.filename}?raw";\n`;
+  const registration = builtin ? "" : `const ${name} = createIcon("${name}", source);\n`;
   let usage: string;
   if (framework === "vanilla") {
     usage = `import $ from "jquery";
-import { createElement${builtin ? ", " + name : ""} } from "@yukino.js/icon/vanilla";
+import { createElement, ${builtin ?? "createIcon"} } from "@yukino.js/icon/vanilla";
 ${source}
-const svg = createElement(${builtin ?? "data"}, { size: ${size} });
+${registration}const svg = createElement(${name}, { size: ${size} });
 $("#app").empty().append($(svg)${color ? `.css("color", "${color}")` : ""});`;
+  } else if (framework === "vue") {
+    const style = color ? ` style="color: ${color}"` : "";
+    usage = `<script setup lang="ts">
+import { ${builtin ?? "createIcon"} } from "@yukino.js/icon/vue";
+${source}${registration ? "\n" + registration : ""}</script>
+
+<template>
+  <${name} :size="${size}"${style} />
+</template>`;
   } else {
     const runtime = framework === "lit" ? "@yukino.js/lit-jsx" : framework;
     const pragma = framework === "react" ? "" : `/** @jsxImportSource ${runtime} */\n`;
-    const registration = builtin ? "" : `const ${name} = createIcon(data);\n`;
     const style = color ? ` style={{ color: "${color}" }}` : "";
     usage = `${pragma}import { ${builtin ?? "createIcon"} } from "@yukino.js/icon/${framework}";
 ${source}
@@ -31,24 +40,27 @@ ${registration}export default () => <${name} size={${size}}${style} />;`;
   };
 }
 
-export async function showCode(
-  host: HTMLElement,
+export type CodeTab = keyof ReturnType<typeof snippets>;
+export interface Token {
+  content: string;
+  color?: string;
+}
+
+const usageLanguages = {
+  react: "tsx",
+  preact: "tsx",
+  vue: "vue",
+  lit: "tsx",
+  vanilla: "javascript",
+} as const;
+
+export async function highlightCode(
   text: string,
-  tab: keyof ReturnType<typeof snippets>,
+  tab: CodeTab,
   framework: Framework,
-) {
-  const lang =
-    tab === "data"
-      ? "typescript"
-      : tab === "svg"
-        ? "xml"
-        : framework === "vanilla"
-          ? "javascript"
-          : "tsx";
-  const dark = document.documentElement.classList.contains("dark");
-  // Keep the snippet copyable during loading and ignore stale results after a switch.
-  const plain = document.createTextNode(text);
-  host.replaceChildren(plain);
+  dark: boolean,
+): Promise<Token[]> {
+  const lang = tab === "data" ? "typescript" : tab === "svg" ? "xml" : usageLanguages[framework];
   const { highlight } = await import("./highlight");
-  if (plain.parentNode === host) plain.replaceWith(await highlight(text, lang, dark));
+  return highlight(text, lang, dark);
 }

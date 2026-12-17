@@ -1,7 +1,7 @@
 import type { FunctionalComponent, JSX, Ref } from "preact";
-import type { IconOptions, IconSource } from "../shared/types.js";
+import type { IconOptions, IconSource } from "@/types.js";
 
-export type { IconData, IconNode } from "../shared/types.js";
+export type { IconData, IconNode } from "@/types.js";
 export type SVGAttributes = JSX.IntrinsicElements["svg"];
 export type IconProps = Omit<SVGAttributes, keyof IconOptions | "title" | "ref"> &
   IconOptions & { title?: string };

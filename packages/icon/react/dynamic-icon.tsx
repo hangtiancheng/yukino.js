@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useState, useRef, type ComponentType, type ReactNode } from "react";
-import { createIconLoader, type IconModule } from "../shared/dynamic.js";
+import { createIconLoader, type IconModule } from "@/dynamic.js";
 import type { IconProps, IconType } from "./types.js";
 import dynamicIconImports, { type IconName } from "./dynamic-icon-imports.js";
 

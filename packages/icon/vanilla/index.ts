@@ -1,10 +1,11 @@
-import buildIconNode from "../shared/build-icon-node.js";
-import { defaultAttributes, entities } from "../shared/consts.js";
-import type { BuildParams, IconData, IconNode, SVGProps } from "../shared/types.js";
+import buildIconNode from "@/shared/build-icon-node.js";
+import { defaultAttributes, entities } from "@/shared/consts.js";
+import type { BuildParams, IconData, IconNode, SVGProps } from "@/shared/types.js";
 
 export { buildIconNode };
-export { getBrandName, setBrandName, defaultAttributes } from "../shared/consts.js";
-export type * from "../shared/types.js";
+export { defineIcon, defineIcon as createIcon } from "@/shared/define-icon.js";
+export { getBrandName, setBrandName, defaultAttributes } from "@/shared/consts.js";
+export type * from "@/shared/types.js";
 
 function createNode([tag, attributes, children]: IconNode, doc: Document) {
   const el = doc.createElementNS(defaultAttributes.xmlns, tag);

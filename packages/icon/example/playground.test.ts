@@ -1,63 +1,76 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from "vitest";
-import { componentName, parseSvg } from "./svg";
-import { builtinIcons, customIcon, customIcons, sample } from "./library";
+import { componentName, builtinIcons, customIcon, customIcons, sample } from "./library";
 import { renderers } from "./renderers";
-import { snippets, showCode } from "./code";
+import { snippets, highlightCode } from "./code";
+import { createPlayground } from "./playground";
 
-test("normalizes a name and preserves nested geometry", () => {
+test("normalizes component names for generated snippets", () => {
   expect(componentName("my-gitHub")).toBe("MyGitHub");
   expect(() => componentName("42.svg")).toThrow();
-  const icon = parseSvg(
-    "Nested",
-    '<svg viewBox="-8 -8 16 16"><g fill="none"><circle r="7"/></g></svg>',
-  );
-  expect(icon.attributes?.viewBox).toBe("-8 -8 16 16");
-  expect(icon.nodes).toEqual([["g", { fill: "none" }, [["circle", { r: "7" }]]]]);
-});
-
-test.each([
-  "<svg/>",
-  "<svg><g></svg>",
-  "<svg><script>alert(1)</script></svg>",
-  '<svg><path onload="alert(1)"/></svg>',
-  '<svg><path fill="url(https://example.com)"/></svg>',
-  '<svg viewBox="0 0 0 1"><path/></svg>',
-  "<!DOCTYPE svg><svg><path/></svg>",
-])("rejects invalid or unsupported input %s", (source) => {
-  expect(() => parseSvg("Invalid", source)).toThrow();
 });
 
 test.each(Object.entries(renderers))(
-  "%s mounts built-ins, all six examples and a registered SVG",
-  async (_, load) => {
+  "%s owns and unmounts the header, gallery, preview, code and registration form",
+  async (framework, load) => {
     const host = document.createElement("div");
     const { mount } = await load();
-    for (const entry of [...builtinIcons, ...customIcons, customIcon("MyGitHub", sample)]) {
-      const preview = mount(host, entry);
-      try {
-        preview.update(48, entry.color);
-        await vi.waitFor(() => expect(host.querySelector("svg > *")).toBeTruthy());
-        const svg = host.querySelector("svg")!;
-        expect(svg.getAttribute("width")).toBe("48");
-        expect(svg.getAttribute("viewBox")).toBe(entry.data.attributes?.viewBox);
-        preview.update(72, "#123456");
-        await vi.waitFor(() => expect(svg.getAttribute("width")).toBe("72"));
-        expect(svg.style.color).toBe("rgb(18, 52, 86)");
-      } finally {
-        preview.unmount();
-      }
-      expect(host.querySelector("svg")).toBeNull();
+    const switchPage = vi.fn();
+    const model = createPlayground(switchPage);
+    model.setFramework(framework as keyof typeof renderers);
+    const unmount = mount(host, model);
+    try {
+      await vi.waitFor(() => expect(host.querySelector("#stage svg")).toBeTruthy());
+      expect(host.querySelector("[data-page]")?.getAttribute("data-page")).toBe(framework);
+      expect(host.querySelectorAll("header svg")).toHaveLength(3);
+      expect(host.querySelectorAll("#custom button svg")).toHaveLength(6);
+      expect(host.querySelectorAll("#builtin button svg")).toHaveLength(builtinIcons.length);
+      expect(host.querySelector("#dialog form")).toBeTruthy();
+      expect(host.querySelector("#code")?.textContent).toContain("github.svg?raw");
+      const click = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!.click();
+      click("[data-framework=vue]");
+      expect(switchPage).toHaveBeenCalledWith("vue");
+      click("#builtin button");
+      await vi.waitFor(() => expect(host.querySelector("#name")?.textContent).toBe("HIcon"));
+      expect(host.querySelector("#code")?.textContent).not.toContain("?raw");
+      click("#sample");
+      const form = host.querySelector("form")!;
+      Object.defineProperty(form.closest("dialog"), "close", { value: vi.fn() });
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(host.querySelector("#name")?.textContent).toBe("MyGitHub"));
+      expect(host.querySelectorAll("#custom button")).toHaveLength(7);
+      const size = host.querySelector<HTMLInputElement>("#size")!;
+      size.value = "72";
+      size.dispatchEvent(new Event("input", { bubbles: true }));
+      await vi.waitFor(() =>
+        expect(host.querySelector("#stage svg")?.getAttribute("width")).toBe("72"),
+      );
+      click("#palette button");
+      await vi.waitFor(() =>
+        expect(host.querySelector<SVGElement>("#stage svg")?.style.color).toBe("rgb(116, 84, 237)"),
+      );
+    } finally {
+      unmount();
     }
+    expect(host.querySelector("header, main, dialog, svg")).toBeNull();
   },
 );
 
 test("exports currentColor and registration data with each example", () => {
   const entry = customIcon("GitHubIcon", sample);
   const react = snippets(entry, "react", 80, "#123456");
-  expect(react.usage).toContain("const GitHubIcon = createIcon(data)");
+  for (const framework of Object.keys(renderers) as (keyof typeof renderers)[]) {
+    const { usage } = snippets(entry, framework, 80);
+    expect(usage).toContain('import source from "./github.svg?raw"');
+    expect(usage).toContain('const GitHubIcon = createIcon("GitHubIcon", source)');
+    expect(snippets(builtinIcons[0]!, framework, 80).usage).not.toContain("?raw");
+  }
   expect(react.svg).toContain('color="#123456"');
   expect(react.data).toContain('"nodes"');
+  const vue = snippets(entry, "vue", 80, "#123456");
+  expect(vue.usage).toContain('<script setup lang="ts">');
+  expect(vue.usage).toContain('<GitHubIcon :size="80" style="color: #123456" />');
+  expect(snippets(builtinIcons[0]!, "vue", 48).usage).toContain('<HIcon :size="48" />');
   expect(snippets(entry, "vanilla", 80).usage).toContain('import $ from "jquery"');
 });
 
@@ -73,23 +86,16 @@ test("ships six custom SVG examples", () => {
 });
 
 test("Shiki keeps source text intact across tabs and color themes", async () => {
-  const code = document.createElement("code");
   const entry = customIcon("GitHubIcon", sample);
-  for (const framework of ["react", "vanilla"] as const) {
+  for (const framework of ["react", "vue", "vanilla"] as const) {
     const example = snippets(entry, framework, 48);
     for (const tab of ["usage", "data", "svg"] as const) {
-      await showCode(code, example[tab], tab, framework);
-      expect(code.textContent).toBe(example[tab]);
-      expect(code.querySelectorAll("span[style]").length).toBeGreaterThan(1);
-      expect(code.querySelector("svg")).toBeNull();
+      const tokens = await highlightCode(example[tab], tab, framework, false);
+      expect(tokens.map((t) => t.content).join("")).toBe(example[tab]);
+      expect(tokens.filter((token) => token.color).length).toBeGreaterThan(1);
     }
-  }
-  const color = code.querySelector("span")!.style.color;
-  document.documentElement.classList.add("dark");
-  try {
-    await showCode(code, code.textContent, "svg", "vanilla");
-    expect(code.querySelector("span")!.style.color).not.toBe(color);
-  } finally {
-    document.documentElement.classList.remove("dark");
+    const dark = await highlightCode(example.svg, "svg", framework, true);
+    const light = await highlightCode(example.svg, "svg", framework, false);
+    expect(dark[0]?.color).not.toBe(light[0]?.color);
   }
 });

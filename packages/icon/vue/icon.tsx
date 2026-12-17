@@ -1,8 +1,8 @@
 /** @jsxImportSource vue */
 import { normalizeClass, type FunctionalComponent, type SVGAttributes, type VNode } from "vue";
-import buildIconNode from "../shared/build-icon-node.js";
-import { iconOptions } from "../shared/options.js";
-import type { IconData, IconNode, IconOptions, IconSource } from "../shared/types.js";
+import buildIconNode from "@/shared/build-icon-node.js";
+import { iconOptions } from "@/shared/options.js";
+import type { IconData, IconNode, IconOptions, IconSource } from "@/shared/types.js";
 
 export type IconProps = Omit<SVGAttributes, keyof IconOptions | "children"> &
   IconOptions & { title?: string };

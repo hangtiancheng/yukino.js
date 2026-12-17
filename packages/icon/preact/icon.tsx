@@ -1,8 +1,8 @@
 /** @jsxImportSource preact */
 import type { JSX, FunctionalComponent, Ref } from "preact";
 import { forwardRef } from "preact/compat";
-import buildIconNode from "../shared/build-icon-node.js";
-import { iconOptions } from "../shared/options.js";
+import buildIconNode from "@/build-icon-node.js";
+import { iconOptions } from "@/options.js";
 import { useIconContext } from "./context.js";
 import type { IconComponentProps, IconData, IconNode, IconProps, IconType } from "./types.js";
 

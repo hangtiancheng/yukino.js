@@ -93,3 +93,10 @@ test("Preact reports load failures while retaining the fallback", async () => {
   await vi.waitFor(() => expect(error).toHaveBeenCalledOnce());
   expect(host.textContent).toBe("?");
 });
+
+test("Preact creates an icon directly from SVG", () => {
+  const Logo = createIcon("Logo", '<svg><g><circle r="5"/></g></svg>');
+  render(<Logo size={32} title="Logo" />, host);
+  expect(host.querySelector("svg")?.getAttribute("width")).toBe("32");
+  expect(host.querySelector("g > circle")?.getAttribute("r")).toBe("5");
+});

@@ -3,9 +3,9 @@
 import { createRoot } from "@yukino.js/lit-jsx";
 import { h, createApp } from "vue";
 import { test, expect, vi } from "vitest";
-import { RIcon, createIcons, createElement } from "@yukino.js/icon";
+import { RIcon, createIcon, createIcons, createElement } from "@yukino.js/icon";
 import { RIcon as VueR } from "@yukino.js/icon/vue";
-import { RIcon as LitR } from "@yukino.js/icon/lit";
+import { RIcon as LitR, createIcon as createLitIcon } from "@yukino.js/icon/lit";
 
 function check(host: HTMLElement, click: ReturnType<typeof vi.fn>) {
   const svg = host.querySelector("svg")!;
@@ -51,4 +51,19 @@ test("vanilla placeholders are scoped, idempotent and preserve attributes", () =
   expect(createIcons(options)).toHaveLength(0);
   expect(host.querySelectorAll("i")).toHaveLength(1);
   expect(createElement(RIcon).getAttribute("stroke")).toBe("none");
+});
+
+test("Lit JSX and vanilla render raw SVG definitions", () => {
+  const svg = '<svg viewBox="0 0 20 24"><g><path d="M1 1h3"/></g></svg>';
+  const Mark = createLitIcon("CustomMark", svg);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  root.render(<Mark size={40} />);
+  const vanilla = createElement(createIcon("CustomMark", svg), { size: 40 });
+  for (const el of [host.firstElementChild!, vanilla]) {
+    expect(el.getAttribute("width")).toBe("40");
+    expect(el.getAttribute("viewBox")).toBe("0 0 20 24");
+    expect(el.querySelector("g > path")?.getAttribute("d")).toBe("M1 1h3");
+  }
+  root.unmount();
 });

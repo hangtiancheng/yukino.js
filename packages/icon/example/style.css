@@ -109,3 +109,39 @@
     @apply block w-full rounded-lg border border-line bg-canvas p-2.5 font-normal;
   }
 }
+
+@layer components {
+  .page-heading {
+    @apply flex flex-wrap items-center justify-between gap-5 py-5 md:py-8;
+  }
+  .frameworks {
+    @apply flex gap-1 rounded-xl p-1 bg-muted/10 max-md:w-full;
+  }
+  .workspace {
+    @apply grid grid-cols-1 md:grid-cols-[264px_minmax(0,1fr)] lg:grid-cols-[312px_minmax(0,1fr)] gap-4 lg:gap-6 items-start;
+  }
+  .kind {
+    @apply shrink-0 rounded-md bg-selected text-accent text-xs px-2 py-1 font-medium;
+  }
+  #stage {
+    @apply grid h-63 md:h-67 place-items-center border-y border-line;
+  }
+  .controls {
+    @apply flex flex-wrap items-center justify-between gap-2 p-3 min-[360px]:gap-3.5 min-[360px]:p-4 sm:gap-5 sm:px-6 sm:py-5 text-sm font-medium;
+  }
+  .size-control {
+    @apply flex gap-4 flex-1 min-w-50 max-lg:basis-full lg:max-w-85 items-center;
+  }
+  #pixels {
+    @apply tabular-nums text-xs text-center rounded-lg border border-line w-17 py-1.5;
+  }
+  #palette {
+    @apply flex gap-1.5 min-[360px]:gap-2.5 sm:gap-3 items-center;
+  }
+  .code-toolbar {
+    @apply flex items-center justify-between px-4 sm:px-5 border-b border-line text-xs sm:text-sm;
+  }
+  #dialog {
+    @apply m-auto w-[94%] max-w-[500px] p-4 sm:p-6 text-ink text-sm backdrop:bg-slate-950/40 backdrop:backdrop-blur-xs;
+  }
+}

@@ -190,8 +190,11 @@
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
     "example": "pnpm run build && vite example",
-    "example:build": "pnpm run build && tsc --noEmit -p example && vite build example",
+    "example:build": "pnpm run build && vue-tsc --noEmit -p example && vite build example",
     "example:preview": "vite preview example"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
@@ -199,6 +202,7 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-vue": "^6.1.1",
     "@yukino.js/lit-jsx": "workspace:*",
     "jquery": "^4.1.0",
     "jsdom": "^31.0.1",
@@ -213,7 +217,8 @@
     "typescript": "^6.0.3",
     "vite": "^8.4.0",
     "vitest": "5.1.2",
-    "vue": "^3.5.45"
+    "vue": "^3.5.45",
+    "vue-tsc": "^3.4.2"
   },
   "peerDependencies": {
     "@types/react": ">=16.14",

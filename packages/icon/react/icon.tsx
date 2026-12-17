@@ -1,6 +1,6 @@
 import { forwardRef, type JSX } from "react";
-import buildIconForReact from "../shared/build-icon-for-react.js";
-import { iconOptions } from "../shared/options.js";
+import buildIconForReact from "@/shared/build-icon-for-react.js";
+import { iconOptions } from "@/shared/options.js";
 import { useIconContext } from "./context.js";
 import type { IconComponentProps, IconData, IconNode, IconProps, IconType } from "./types.js";
 

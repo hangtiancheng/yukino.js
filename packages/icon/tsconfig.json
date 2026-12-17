@@ -11,7 +11,11 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "jsx": "react-jsx",
-    "rootDir": "."
+    "rootDir": ".",
+    "paths": {
+      "@/*": ["./*"],
+      "#/*": ["./example/*"]
+    }
   },
   "include": ["shared", "generated", "react", "preact", "vanilla", "lit", "vue", "*.config.ts"]
 }
