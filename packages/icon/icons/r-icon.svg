@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img"
-  aria-labelledby="r-icon-title">
-  <title id="r-icon-title">Rico</title>
+  aria-labelledby="r-icon">
+  <title id="r-icon">rico</title>
   <rect width="256" height="256" rx="56" fill="#eff1f5" />
   <g fill="#8839ef" transform="translate(12.98252 184.38112) scale(0.15034965 -0.15034965)">
     <path
