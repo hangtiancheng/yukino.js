@@ -16,7 +16,7 @@ export function parseUrl(value: string): ParsedUrl {
   return Object.freeze({ path, params: Object.freeze(params) });
 }
 
-export function toUrl(path: string, params: QueryInput = {}): string {
+export function appendQuery(path: string, params: QueryInput = {}): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value != null) query.set(key, String(value));

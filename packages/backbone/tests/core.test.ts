@@ -2,14 +2,14 @@ import { describe, expect, test, vi } from "vitest";
 import {
   EventEmitter,
   Router,
-  Service,
-  ServiceManager,
+  ServiceQueue,
+  ServiceClient,
   State,
   batch,
   effect,
   joinPath,
   parseUrl,
-  toUrl,
+  appendQuery,
 } from "@yukino.js/backbone";
 import type { Navigation, ServiceRequest } from "@yukino.js/backbone";
 
@@ -49,29 +49,29 @@ describe("events and state", () => {
 
   test("commits state writes immediately and batches signal effects by key", () => {
     const state = new State({ count: 0, quiet: "" });
-    const changed = vi.fn();
+    const onChange = vi.fn();
     const count = state.select("count");
     const read = vi.fn(() => count.value);
     const dispose = effect(() => {
       read();
     });
-    state.on("changed", changed);
-    const change = state.set({ count: 1, quiet: "changed" });
+    state.on("change", onChange);
+    const change = state.patch({ count: 1, quiet: "change" });
     expect(state.snapshot().count).toBe(1);
     expect(state.get("count")).toBe(1);
     expect(state.select("count")).toBe(count);
     expect(change?.keys).toEqual(["count", "quiet"]);
     expect(change?.previous).toEqual({ count: 0, quiet: "" });
-    expect(change?.current).toEqual({ count: 1, quiet: "changed" });
+    expect(change?.current).toEqual({ count: 1, quiet: "change" });
     batch(() => {
-      state.set({ count: 2 });
-      state.set({ count: 3 });
-      state.set({ quiet: "separate" });
+      state.patch({ count: 2 });
+      state.patch({ count: 3 });
+      state.patch({ quiet: "separate" });
       expect(read).toHaveBeenCalledTimes(2);
     });
     expect(read.mock.results.map(({ value }) => value)).toEqual([0, 1, 3]);
-    expect(state.set({ quiet: "separate" })).toBeUndefined();
-    expect(changed).toHaveBeenCalledTimes(4);
+    expect(state.patch({ quiet: "separate" })).toBeUndefined();
+    expect(onChange).toHaveBeenCalledTimes(4);
     dispose();
   });
 
@@ -84,7 +84,7 @@ describe("events and state", () => {
     expect(state.get("item")).toBe("value");
     second();
     expect(state.get("item")).toBeUndefined();
-    expect(state.diff()?.keys).toEqual(["item"]);
+    expect(state.lastChange?.keys).toEqual(["item"]);
   });
 
   test("supports symbol keys and unsubscribing from state snapshots", () => {
@@ -92,11 +92,11 @@ describe("events and state", () => {
     const state = new State({ [count]: 0 });
     const seen: (number | undefined)[] = [];
     const unsubscribe = state.subscribe(() => seen.push(state.snapshot()[count]));
-    state.set({ [count]: 1 });
+    state.patch({ [count]: 1 });
     unsubscribe();
-    state.set({ [count]: 2 });
+    state.patch({ [count]: 2 });
     expect(seen).toEqual([1]);
-    expect(state.diff()?.keys).toEqual([count]);
+    expect(state.lastChange?.keys).toEqual([count]);
     expect(state.snapshot()[count]).toBe(2);
   });
 });
@@ -108,7 +108,7 @@ describe("routing", () => {
     expect(params["q"]).toBe("hello world");
     expect(params["__proto__"]).toBe("value");
     expect(params["toString"]).toBeUndefined();
-    expect(toUrl("/path#fragment", { q: "a & b", empty: "", omitted: null })).toBe(
+    expect(appendQuery("/path#fragment", { q: "a & b", empty: "", omitted: null })).toBe(
       "/path?q=a+%26+b&empty=#fragment",
     );
     expect(joinPath("https://example.test/a", "../b", "./c/")).toBe("https://example.test/b/c/");
@@ -117,35 +117,35 @@ describe("routing", () => {
   test("supports deferred navigation, silent changes, and background browser changes", () => {
     window.history.replaceState(null, "", "/?global=1");
     const router = new Router(window, { defaultPath: "/home" });
-    const changed = vi.fn();
-    router.on("changed", changed);
+    const onChange = vi.fn();
+    router.on("change", onChange);
     router.start();
 
     try {
       let pending: Navigation | undefined;
       const unsubscribe = router.on("beforeNavigate", (navigation) => {
         pending = navigation;
-        navigation.prevent();
+        navigation.defer();
       });
       router.navigate("/blocked");
       expect(router.snapshot().path).toBe("/home");
       expect(window.location.hash).toBe("");
-      pending?.reject();
+      pending?.cancel();
       router.navigate({ search: "hello" });
-      pending?.resolve();
+      pending?.resume();
       expect(router.snapshot().path).toBe("/home");
       expect(router.snapshot().get("search")).toBe("hello");
       unsubscribe();
 
       router.navigate("/another", { params: { global: "2" }, replace: true, silent: true });
       expect(router.snapshot().get("global")).toBe("2");
-      expect(changed).toHaveBeenCalledTimes(2);
+      expect(onChange).toHaveBeenCalledTimes(2);
 
       window.history.replaceState(null, "", "/?global=1#/browser");
       window.dispatchEvent(new PopStateEvent("popstate"));
       expect(router.snapshot().path).toBe("/browser");
-      expect(router.diff()?.params.get("global")).toEqual({ from: "2", to: "1" });
-      expect(changed).toHaveBeenCalledTimes(3);
+      expect(router.lastChange?.params.get("global")).toEqual({ from: "2", to: "1" });
+      expect(onChange).toHaveBeenCalledTimes(3);
     } finally {
       router.stop();
     }
@@ -181,22 +181,25 @@ describe("services", () => {
     const transport = vi.fn((request: Readonly<Request>) =>
       request.name === "list" ? list.promise : 9,
     );
-    const manager = new ServiceManager(transport);
-    const listRequest: Request = { name: "list", path: "/items", cacheTtl: 60_000 };
-    manager.register(
+    const client = new ServiceClient(transport);
+    const listRequest: Request = { name: "list", path: "/items", cacheTtlMs: 60_000 };
+    client.register(
       { request: listRequest },
       { request: { name: "save", path: "/items/save" }, invalidates: ["list"] },
     );
 
-    const first = manager.get("list");
-    const second = manager.get(listRequest);
+    const first = client.request("list");
+    const second = client.request(listRequest);
     list.resolve(5);
     const results = await Promise.all([first, second]);
     expect(transport).toHaveBeenCalledTimes(1);
     expect(results[0]).toBe(results[1]);
-    expect(manager.cached("list")?.data).toBe(5);
-    await expect(manager.get("save")).resolves.toMatchObject({ ok: true, response: { data: 9 } });
-    expect(manager.cached("list")).toBeUndefined();
+    expect(client.getCached("list")?.data).toBe(5);
+    await expect(client.request("save")).resolves.toMatchObject({
+      ok: true,
+      response: { data: 9 },
+    });
+    expect(client.getCached("list")).toBeUndefined();
   });
 
   test("keeps a stale response from repopulating a cleared cache", async () => {
@@ -206,35 +209,35 @@ describe("services", () => {
       .fn<(request: Readonly<Request>) => Promise<number>>()
       .mockReturnValueOnce(previous.promise)
       .mockReturnValueOnce(active.promise);
-    const manager = new ServiceManager(transport);
-    manager.register({ request: { name: "list", path: "/items", cacheTtl: 1000 } });
+    const client = new ServiceClient(transport);
+    client.register({ request: { name: "list", path: "/items", cacheTtlMs: 1000 } });
 
-    const first = manager.get("list");
-    manager.clear("list");
-    const second = manager.get("list");
+    const first = client.request("list");
+    client.invalidate("list");
+    const second = client.request("list");
     previous.resolve(1);
     await first;
-    expect(manager.cached("list")).toBeUndefined();
+    expect(client.getCached("list")).toBeUndefined();
     active.resolve(2);
     await second;
-    expect(manager.cached("list")?.data).toBe(2);
+    expect(client.getCached("list")?.data).toBe(2);
   });
 
   test("cancels client delivery and queued work without cancelling a shared request", async () => {
     const transport = Promise.withResolvers<number>();
-    const manager = new ServiceManager<Request, number>(() => transport.promise);
-    manager.register({ request: { name: "list", path: "/items", cacheTtl: 1000 } });
-    const client = new Service(manager);
+    const client = new ServiceClient<Request, number>(() => transport.promise);
+    client.register({ request: { name: "list", path: "/items", cacheTtlMs: 1000 } });
+    const queue = new ServiceQueue(client);
     const receive = vi.fn();
     const queued = vi.fn();
-    const pending = client.forEachResult("list", receive);
-    const waiting = client.enqueue(queued);
-    const shared = manager.get("list");
+    const pending = queue.batch(["list"], { onResult: receive });
+    const waiting = queue.enqueue(queued);
+    const shared = client.request("list");
     const pendingAssertion = expect(pending).rejects.toMatchObject({ name: "AbortError" });
     const waitingAssertion = expect(waiting).rejects.toMatchObject({ name: "AbortError" });
     await Promise.resolve();
     await Promise.resolve();
-    client.destroy();
+    queue.destroy();
     transport.resolve(2);
 
     await pendingAssertion;
@@ -243,4 +246,36 @@ describe("services", () => {
     expect(receive).not.toHaveBeenCalled();
     expect(queued).not.toHaveBeenCalled();
   });
+});
+
+test("isolates listener replacements and handles prototype names during dispatch", () => {
+  const events = new EventEmitter<{ constructor: number }>();
+  const listener = vi.fn();
+  events.once("constructor", () => {
+    events.off("constructor", listener);
+    events.on("constructor", listener);
+  });
+  const stale = events.on("constructor", listener);
+  events.emit("constructor", 1);
+  stale();
+  events.emit("constructor", 2);
+  expect(listener.mock.calls).toEqual([[2]]);
+  events.off("constructor");
+  events.off("constructor");
+});
+
+test("preserves no-op state snapshots and distinguishes a missing key from explicit undefined", () => {
+  const state = new State<{ key?: string | undefined; other: number }>({ other: NaN });
+  const first = state.snapshot();
+  expect(state.patch({ other: NaN })).toBeUndefined();
+  expect(state.snapshot()).toBe(first);
+  state.retain(["key"])();
+  expect(state.lastChange).toBeUndefined();
+  const added = state.patch({ key: undefined });
+  expect(added?.keys).toEqual(["key"]);
+  expect(added?.previous).toBe(first);
+  expect(Object.isFrozen(added?.current)).toBe(true);
+  expect(Object.hasOwn(state.snapshot(), "key")).toBe(true);
+  state.retain(["key"])();
+  expect(Object.hasOwn(state.snapshot(), "key")).toBe(false);
 });

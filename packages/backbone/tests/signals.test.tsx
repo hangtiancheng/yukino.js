@@ -282,7 +282,7 @@ describe("signal bindings", () => {
       }
     }
 
-    await frame.mountView(ParentView, {});
+    await frame.mount(ParentView, {});
     expect(frame.children()).toHaveLength(0);
     show.value = true;
     await frame.whenReady();
@@ -313,7 +313,7 @@ describe("signal bindings", () => {
       }
     }
 
-    await frame.mountView(Control, {});
+    await frame.mount(Control, {});
     count.value = 1;
     count.value = 2;
     await frame.whenReady();

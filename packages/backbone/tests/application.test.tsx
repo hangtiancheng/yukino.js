@@ -38,7 +38,7 @@ describe("application and views", () => {
       defaultPath: "/home",
       routes: {
         "/home": {
-          title: ({ get }) => get("name", "Home") ?? "",
+          title: ({ get }) => get("name", "Home"),
           render: ({ get }) => <h1>{get("name", "Home")}</h1>,
         },
       },
@@ -81,7 +81,7 @@ describe("application and views", () => {
         childRender();
         return (
           <button onClick={() => this.clicks.value++}>
-            {this.label}:{this.owner.state.select("count")}:{this.clicks}
+            {this.label}:{this.frame.state.select("count")}:{this.clicks}
           </button>
         );
       }
@@ -108,13 +108,13 @@ describe("application and views", () => {
     const child = app.root.children()[0];
     const button = target.querySelector("button");
     expect(child?.parent).toBe(app.root);
-    expect(child && app.root.get(child.id)).toBe(child);
+    expect(child && app.root.find(child.id)).toBe(child);
     expect(button?.textContent).toBe("main:1:0");
 
-    state.set({ unrelated: true });
+    state.patch({ unrelated: true });
     await app.whenReady();
     expect(childRender).toHaveBeenCalledTimes(1);
-    state.set({ count: 2 });
+    state.patch({ count: 2 });
     button?.click();
     await app.whenReady();
     expect(button?.textContent).toBe("main:2:1");
@@ -124,6 +124,8 @@ describe("application and views", () => {
     await app.whenReady();
     expect(target.querySelector("button")).toBe(button);
     expect(button?.textContent).toBe("next:2:1");
+    expect(child?.element.id).toBe(child?.id);
+    expect(document.getElementById(child!.id)).toBe(child?.element);
     expect(childInit).toHaveBeenCalledTimes(1);
     expect(await child?.invoke(Counter, (view) => view.clicks.value)).toBe(1);
 
@@ -166,9 +168,9 @@ describe("application and views", () => {
     }
 
     frame = new ViewFrame(target);
-    const stale = frame.mountView(Slow, {});
+    const stale = frame.mount(Slow, {});
     const signal = await initialized.promise;
-    const current = frame.mountView(Fast, {});
+    const current = frame.mount(Fast, {});
     await expect(stale).resolves.toBeUndefined();
     await expect(current).resolves.toBeInstanceOf(Fast);
     gate.resolve();
@@ -223,4 +225,37 @@ describe("application and views", () => {
     await app.whenReady();
     expect(target.textContent).toBe("Retried");
   });
+});
+
+test("uses the rendered route to decide whether to remount after silent navigation", async () => {
+  window.history.replaceState(null, "", "/");
+  const started = vi.fn();
+  class Page extends View<RouteLocation> {
+    protected override init() {
+      started(this.props.path);
+    }
+    protected render() {
+      return this.props.path;
+    }
+  }
+  const app = boot({
+    root: document.createElement("main"),
+    view: Page,
+    routes: {
+      "/": { render: () => null },
+      "/next": { render: () => null },
+    },
+  });
+  try {
+    await app.whenReady();
+    app.router.navigate("/next", { silent: true });
+    await app.whenReady();
+    expect(app.root.element.textContent).toBe("/");
+    app.router.navigate({ q: 1 });
+    await app.whenReady();
+    expect(started.mock.calls).toEqual([["/"], ["/next"]]);
+    expect(app.root.element.textContent).toBe("/next");
+  } finally {
+    app.destroy();
+  }
 });

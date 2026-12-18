@@ -49,9 +49,12 @@ export function boot<AppData extends object = Record<never, never>>(
     ...(onError && { onError }),
   });
   const view = options.view ?? RouteView;
-  const unsubscribe = router.on("changed", ({ current, routeChanged }) => {
-    if (routeChanged) frame.unmountView();
-    void frame.mountView(view, current).catch(frame.reportError);
+  // Silent navigation changes the router snapshot without replacing the mounted view.
+  let renderedRoute: RouteLocation["route"];
+  const unsubscribe = router.on("change", ({ current }) => {
+    if (renderedRoute !== current.route) frame.unmount();
+    renderedRoute = current.route;
+    void frame.mount(view, current).catch(frame.reportError);
   });
   const destroy = () => runAll([unsubscribe, () => router.stop(), () => frame.destroy()]);
   try {

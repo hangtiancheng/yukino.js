@@ -1,19 +1,16 @@
 import { computed } from "@preact/signals-core";
+import { withDocument } from "./document.js";
+import { childNodes, getKey, getSignalRegion, isJSXText, type SignalRegion } from "./dom-nodes.js";
 import {
-  childNodes,
-  getKey,
-  getSignalRegion,
+  hasBindings,
   isJSXElement,
-  isJSXText,
   namespaceChild,
   patchBindings,
   signalAttributes,
   syncSelectValue,
   updateElementSignals,
   updateRef,
-  withDocument,
-} from "./jsx-runtime.js";
-import type { SignalRegion } from "./jsx-runtime.js";
+} from "./dom-bindings.js";
 import type { Child, Key } from "./jsx-types.js";
 import { runAll } from "./lifecycle.js";
 import { SignalSubscription } from "./reactivity.js";
@@ -73,10 +70,14 @@ function patchAttributes(current: Element, next: Element): void {
 function patchNode(current: Node, next: Node): void {
   if (current === next) return;
   if (isElement(current) && isElement(next)) {
-    patchAttributes(current, next);
     const outlet = outlets.get(next);
-    if (outlet) outlets.set(current, outlet);
-    else patchChildren(current, siblings(next.firstChild));
+    if (outlet) {
+      // The child frame owns the host ID, attributes and subtree.
+      outlets.set(current, outlet);
+      return;
+    }
+    patchAttributes(current, next);
+    patchChildren(current, siblings(next.firstChild));
     patchBindings(current, next);
     return;
   }
@@ -114,7 +115,23 @@ function* members(start: Node): IterableIterator<Node> {
 function patchChildren(parent: Element, desired: readonly Node[], region?: SignalRegion): void {
   const first = () => (region ? region.start.nextSibling : parent.firstChild);
   const existing = siblings(first(), region?.end);
+  if (existing.length === 0) {
+    for (const child of desired) {
+      for (const member of members(child)) parent.insertBefore(member, region?.end ?? null);
+    }
+    return;
+  }
+  if (existing.length === 1 && desired.length === 1) {
+    const current = existing[0];
+    const next = desired[0];
+    if (current && next && getKey(current) === getKey(next) && canReuse(current, next)) {
+      patchNode(current, next);
+      return;
+    }
+  }
   const remaining = new Set<Node>(existing);
+  // Reserve nodes explicitly supplied by the caller before matching by position.
+  const supplied = new Set(desired);
   const keyed = new Map<Key, Node>();
   const unkeyed: Node[] = [];
   for (const child of existing) {
@@ -133,7 +150,12 @@ function patchChildren(parent: Element, desired: readonly Node[], region?: Signa
         ? unkeyed[index]
         : keyed.get(key);
     if (key === undefined) index++;
-    if (candidate && remaining.has(candidate) && canReuse(candidate, next)) {
+    if (
+      candidate &&
+      remaining.has(candidate) &&
+      (candidate === next || !supplied.has(candidate)) &&
+      canReuse(candidate, next)
+    ) {
       remaining.delete(candidate);
       patches.push([candidate, next]);
     } else {
@@ -161,17 +183,16 @@ function patchChildren(parent: Element, desired: readonly Node[], region?: Signa
 }
 
 function validateChildren(children: readonly Node[]): void {
-  const seen = new Set<Key>();
-  const nodes = new Set<Node>();
+  let seen: Set<Key> | undefined;
   for (const child of children) {
-    if (nodes.has(child)) throw new Error("A DOM node can only appear once among its siblings");
-    nodes.add(child);
     const key = getKey(child);
     if (key !== undefined) {
+      seen ??= new Set();
       if (seen.has(key)) throw new Error(`Duplicate JSX key "${key}"`);
       seen.add(key);
     }
-    if (isElement(child) && !outlets.has(child)) validateChildren(siblings(child.firstChild));
+    if (isElement(child) && child.firstChild && !outlets.has(child))
+      validateChildren(siblings(child.firstChild));
   }
 }
 
@@ -184,8 +205,8 @@ function collectMounts(children: readonly Node[], mounts: Mounts): void {
       mounts.set(region, undefined);
     } else if (isElement(child)) {
       const outlet = outlets.get(child);
-      mounts.set(child, outlet);
-      if (!outlet) collectMounts(siblings(child.firstChild), mounts);
+      if (outlet || hasBindings(child)) mounts.set(child, outlet);
+      if (!outlet && child.firstChild) collectMounts(siblings(child.firstChild), mounts);
     }
   }
 }
@@ -207,6 +228,21 @@ class RenderScope {
     const region = "nodeType" in this.root ? undefined : this.root;
     const parent = this.#parent();
     if (!parent) return;
+    // The common signal text update needs neither a temporary DOM tree nor reconciliation.
+    if (typeof content === "string" || typeof content === "number" || typeof content === "bigint") {
+      const text = region ? region.start.nextSibling : parent.firstChild;
+      if (
+        text &&
+        text.nextSibling === (region?.end ?? null) &&
+        isJSXText(text) &&
+        getKey(text) === undefined
+      ) {
+        const value = String(content);
+        if (text.nodeValue !== value) text.nodeValue = value;
+        if (region) syncSelectValue(parent);
+        return;
+      }
+    }
     const desired: Node[] = [];
     let end: Node | undefined;
     for (const node of childNodes(parent.ownerDocument, content)) {
@@ -246,7 +282,7 @@ class RenderScope {
         if ("nodeType" in target) {
           if (outlet) yield () => outlet.remove(target);
           yield () => updateElementSignals(target, false);
-          yield () => updateRef(target, false);
+          yield () => updateRef(target);
         } else {
           yield () => scope.#disconnectRegion(target);
         }
@@ -259,7 +295,7 @@ class RenderScope {
         if ("nodeType" in target) {
           yield () => updateElementSignals(target, true);
           if (scope.#version !== version) break;
-          yield () => updateRef(target, true);
+          yield () => updateRef(target, () => scope.#version === version);
           if (outlet && previous.get(target) !== outlet && scope.#version === version) {
             yield () => outlet.update(target);
           }
@@ -284,10 +320,7 @@ class RenderScope {
     mounted.subscription = subscription;
     this.#regions.set(region, mounted);
     try {
-      subscription.start(
-        () => withDocument(region.start.ownerDocument, () => source.value),
-        (content) => mounted.scope.render(content),
-      );
+      subscription.start((content) => mounted.scope.render(content), region.start.ownerDocument);
     } catch (error) {
       if (mounted.subscription === subscription) mounted.subscription = undefined;
       throw error;
@@ -320,10 +353,7 @@ export class Renderer {
     const source = computed(() => withDocument(this.root.ownerDocument, content));
     const subscription = new SignalSubscription(source);
     this.#factory = subscription;
-    subscription.start(
-      () => source.value,
-      (value) => this.#scope.render(value),
-    );
+    subscription.start((value) => this.#scope.render(value));
   }
 
   clear(): void {

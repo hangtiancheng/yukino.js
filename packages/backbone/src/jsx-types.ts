@@ -14,6 +14,8 @@ export type Child =
 export type Key = string | number;
 export type Component<Props extends object> = (props: Props) => Child;
 
+export type Style = string | PreactJSX.CSSProperties | null | undefined;
+
 type AttributeValue = string | number | boolean;
 type ReactiveAttribute<Value, Plain = Exclude<Value, PreactJSX.SignalLike<unknown>>> = [
   Extract<Plain, AttributeValue>,
@@ -38,7 +40,7 @@ type DOMProps<Props, Target extends EventTarget = RefTarget<Props>> = {
     children?: Child;
     key?: Key;
     ref?: (element: Target | null) => void;
-    style?: ReactiveAttribute<string | null | undefined>;
+    style?: Style | ReadonlySignal<Style>;
     [attribute: `data-${string}`]: ReactiveAttribute<AttributeValue | null | undefined>;
   };
 

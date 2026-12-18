@@ -1,7 +1,8 @@
 import { effect, signal } from "@preact/signals-core";
 import type { Signal } from "@preact/signals-core";
 import { EventEmitter } from "./event-emitter.js";
-import { jsx, withDocument } from "./jsx-runtime.js";
+import { jsx } from "./jsx-runtime.js";
+import { withDocument } from "./document.js";
 import type { Child } from "./jsx-types.js";
 import { runAll } from "./lifecycle.js";
 import { Renderer, setOutlet } from "./renderer.js";
@@ -29,7 +30,7 @@ export type ViewConstructor<
 > = new (context: ViewContext<Props, AppData>) => Instance;
 
 export interface ViewContext<Props extends object, AppData extends object = Record<never, never>> {
-  readonly owner: ViewFrame<AppData>;
+  readonly frame: ViewFrame<AppData>;
   readonly props: Readonly<Props>;
 }
 
@@ -68,7 +69,7 @@ export abstract class View<
   extends EventEmitter<ViewEvents>
   implements ViewInstance<Props>
 {
-  readonly owner: ViewFrame<AppData>;
+  readonly frame: ViewFrame<AppData>;
   readonly #abort = new AbortController();
   readonly #renderer: Renderer;
   readonly #resources = new Map<PropertyKey, Resource>();
@@ -76,16 +77,15 @@ export abstract class View<
   readonly #props: Signal<Readonly<Props>>;
   #stopRender: (() => void) | undefined;
   #renderWork: Promise<void> | undefined;
-  #started = false;
   #rendered = false;
   #queued = false;
   #renderVersion = 0;
 
-  constructor({ owner, props }: ViewContext<Props, AppData>) {
+  constructor({ frame, props }: ViewContext<Props, AppData>) {
     super();
-    this.owner = owner;
+    this.frame = frame;
     this.#props = signal(Object.freeze({ ...props }));
-    this.#renderer = new Renderer(owner.element);
+    this.#renderer = new Renderer(frame.element);
   }
 
   get props(): Readonly<Props> {
@@ -93,7 +93,7 @@ export abstract class View<
   }
 
   get element(): Element {
-    return this.owner.element;
+    return this.frame.element;
   }
 
   get signal(): AbortSignal {
@@ -108,12 +108,17 @@ export abstract class View<
     key: PropertyKey,
     value: ResourceValue,
     dispose: (value: ResourceValue) => void,
-    untilRender = false,
+    { lifetime = "view" }: { lifetime?: "render" | "view" } = {},
   ): ResourceValue {
     const cleanup = () => dispose(value);
-    this.release(key);
-    if (this.signal.aborted) cleanup();
-    else this.#resources.set(key, { dispose: cleanup, untilRender });
+    if (this.signal.aborted) {
+      cleanup();
+      return value;
+    }
+    const previous = this.#resources.get(key);
+    this.#resources.delete(key);
+    this.#resources.set(key, { dispose: cleanup, untilRender: lifetime === "render" });
+    previous?.dispose();
     return value;
   }
 
@@ -125,7 +130,7 @@ export abstract class View<
     return true;
   }
 
-  wrapAsync<Args extends unknown[], Result>(
+  guardCallback<Args extends unknown[], Result>(
     callback: (...args: Args) => Result,
   ): (...args: Args) => Result | undefined {
     const version = this.#renderVersion;
@@ -134,12 +139,12 @@ export abstract class View<
   }
 
   confirmNavigation(message: string, shouldConfirm: () => boolean): () => void {
-    const router = this.owner.router;
+    const router = this.frame.router;
     const window = this.element.ownerDocument.defaultView;
     if (!router || !window || this.signal.aborted) return () => {};
 
     const offChange = router.on("beforeNavigate", (navigation) => {
-      if (shouldConfirm() && !window.confirm(message)) navigation.reject();
+      if (shouldConfirm() && !window.confirm(message)) navigation.cancel();
     });
     const offUnload = router.on("beforeUnload", (event) => {
       if (shouldConfirm()) event.preventDefault();
@@ -161,8 +166,8 @@ export abstract class View<
     const host = jsx(tag, {});
     setOutlet(host, {
       owner: this,
-      update: (element) => this.owner.mountChild(element, view, props),
-      remove: (element) => this.owner.unmountChild(element),
+      update: (element) => this.frame.mountChild(element, view, props),
+      remove: (element) => this.frame.unmountChild(element),
     });
     return host;
   };
@@ -175,7 +180,6 @@ export abstract class View<
     start: async (): Promise<void> => {
       await withDocument(this.element.ownerDocument, () => this.init());
       if (this.signal.aborted) return;
-      this.#started = true;
       this.#render();
     },
     pending: (): Promise<void> | undefined => this.#renderWork,
@@ -197,26 +201,25 @@ export abstract class View<
   };
 
   #requestRender(): void {
-    if (!this.#queued && this.#started && !this.signal.aborted) {
+    if (!this.#queued && !this.signal.aborted) {
       this.#queued = true;
       this.#renderWork = Promise.resolve().then(() => {
         this.#queued = false;
         if (!this.signal.aborted) this.#render();
       });
-      void this.#renderWork.catch(this.owner.reportError);
+      void this.#renderWork.catch(this.frame.reportError);
     }
   }
 
   #render(): void {
     this.#renderVersion++;
-    const transient = [...this.#resources].filter(([, resource]) => resource.untilRender);
-    runAll(
-      transient.map(
-        ([key]) =>
-          () =>
-            this.release(key),
-      ),
-    );
+    const transient: Array<() => void> = [];
+    for (const [key, resource] of this.#resources) {
+      if (!resource.untilRender) continue;
+      this.#resources.delete(key);
+      transient.push(resource.dispose);
+    }
+    runAll(transient.reverse());
     if (this.signal.aborted) return;
     this.emit("beforeRender", undefined);
     if (this.signal.aborted) return;

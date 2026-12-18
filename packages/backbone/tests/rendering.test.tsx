@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, test, vi } from "vitest";
-import { Renderer, dispatch } from "@yukino.js/backbone";
+import { Renderer, dispatchCustomEvent } from "@yukino.js/backbone";
 import type { Component } from "@yukino.js/backbone";
 import type { JSX } from "@yukino.js/backbone/jsx-runtime";
 
@@ -127,8 +127,8 @@ describe("DOM JSX", () => {
     target.addEventListener("selection", (event) => {
       if (event instanceof CustomEvent && event.detail === 7) event.preventDefault();
     });
-    expect(dispatch(target, "selection", 7)).toBe(false);
-    expect(dispatch(target, "selection", 8)).toBe(true);
+    expect(dispatchCustomEvent(target, "selection", 7)).toBe(false);
+    expect(dispatchCustomEvent(target, "selection", 8)).toBe(true);
   });
 
   test("uses Preact attribute types and maps handlers to native capture and bubbling phases", () => {

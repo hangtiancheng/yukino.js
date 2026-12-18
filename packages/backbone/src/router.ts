@@ -3,7 +3,7 @@ import type { ReadonlySignal, Signal } from "@preact/signals-core";
 import { LRUCache } from "lru-cache";
 import { EventEmitter } from "./event-emitter.js";
 import type { Child } from "./jsx-types.js";
-import { joinPath, parseUrl, toUrl } from "./url.js";
+import { parseUrl, appendQuery } from "./url.js";
 import type { ParsedUrl, QueryInput, QueryParams } from "./url.js";
 
 export interface Route {
@@ -27,6 +27,7 @@ export interface RouteLocation {
   readonly path: string;
   readonly params: QueryParams;
   readonly route: Route | undefined;
+  get(key: string, fallback: string): string;
   get(key: string, fallback?: string): string | undefined;
 }
 
@@ -46,9 +47,9 @@ export interface ParameterChange {
 export interface Navigation {
   readonly from: RouteLocation;
   readonly to: RouteLocation;
-  prevent(): void;
-  resolve(): void;
-  reject(): void;
+  defer(): void;
+  resume(): void;
+  cancel(): void;
 }
 
 export interface NavigateOptions {
@@ -59,17 +60,17 @@ export interface NavigateOptions {
 
 interface RouterEvents {
   beforeNavigate: Navigation;
-  changed: RouteChange;
+  change: RouteChange;
   beforeUnload: BeforeUnloadEvent;
 }
 
-function combineParams(...sources: readonly QueryParams[]): QueryParams {
-  const params = Object.fromEntries(sources.flatMap((source) => Object.entries(source)));
+function combineParams(query: QueryParams, hash: QueryParams): QueryParams {
+  const params = { ...query, ...hash };
   Object.setPrototypeOf(params, null);
   return Object.freeze(params);
 }
 
-function getChange(previous: RouteLocation | undefined, current: RouteLocation): RouteChange {
+function describeChange(previous: RouteLocation | undefined, current: RouteLocation): RouteChange {
   const keys = new Set([...Object.keys(previous?.params ?? {}), ...Object.keys(current.params)]);
   const params = new Map<string, ParameterChange>();
   for (const key of keys) {
@@ -87,8 +88,6 @@ function getChange(previous: RouteLocation | undefined, current: RouteLocation):
 }
 
 export class Router extends EventEmitter<RouterEvents> {
-  static readonly join = joinPath;
-
   readonly #window: Window;
   readonly #options: RouterOptions;
   readonly #hashPrefix: string;
@@ -131,6 +130,11 @@ export class Router extends EventEmitter<RouterEvents> {
       (requestedPath === defaultPath
         ? (this.#options.defaultRoute ?? this.#options.fallbackRoute)
         : (this.#options.fallbackRoute ?? this.#options.defaultRoute));
+    function get(key: string, fallback: string): string;
+    function get(key: string, fallback?: string): string | undefined;
+    function get(key: string, fallback?: string): string | undefined {
+      return params[key] ?? fallback;
+    }
     const location: RouteLocation = Object.freeze({
       href: url.href,
       hash,
@@ -138,7 +142,7 @@ export class Router extends EventEmitter<RouterEvents> {
       path,
       params,
       route,
-      get: (key: string, fallback?: string) => params[key] ?? fallback,
+      get,
     });
     this.#locations.set(url.href, location);
     return location;
@@ -150,26 +154,33 @@ export class Router extends EventEmitter<RouterEvents> {
     return computed(() => selector(this.#current.value));
   }
 
-  readonly subscribe = (listener: () => void): (() => void) => this.on("changed", listener);
+  readonly subscribe = (listener: () => void): (() => void) => this.on("change", listener);
 
-  diff(): RouteChange | undefined {
+  get lastChange(): RouteChange | undefined {
     return this.#lastChange;
   }
 
   start(): void {
     if (this.#running) return;
     this.#running = true;
-    this.#window.addEventListener("hashchange", this.notify);
-    this.#window.addEventListener("popstate", this.notify);
+    this.#window.addEventListener("hashchange", this.syncFromLocation);
+    this.#window.addEventListener("popstate", this.syncFromLocation);
     this.#window.addEventListener("beforeunload", this.#beforeUnload);
-    this.#commit(this.parse(), false, true);
+    try {
+      const location = this.parse();
+      this.#commit(location, this.#title(location), true);
+    } catch (error) {
+      this.stop();
+      throw error;
+    }
   }
 
   stop(): void {
-    this.#running = false;
     this.#pending = undefined;
-    this.#window.removeEventListener("hashchange", this.notify);
-    this.#window.removeEventListener("popstate", this.notify);
+    if (!this.#running) return;
+    this.#running = false;
+    this.#window.removeEventListener("hashchange", this.syncFromLocation);
+    this.#window.removeEventListener("popstate", this.syncFromLocation);
     this.#window.removeEventListener("beforeunload", this.#beforeUnload);
   }
 
@@ -189,11 +200,11 @@ export class Router extends EventEmitter<RouterEvents> {
       }
     }
     const url = new URL(current.href);
-    url.hash = this.#hashPrefix + toUrl(path, params);
+    url.hash = this.#hashPrefix + appendQuery(path, params);
     this.#navigate(this.parse(url.href), options, false);
   }
 
-  readonly notify = (): void => {
+  readonly syncFromLocation = (): void => {
     const current = this.parse();
     if (this.#pending?.href !== current.href) this.#navigate(current, {}, true);
   };
@@ -206,64 +217,71 @@ export class Router extends EventEmitter<RouterEvents> {
     const previous = this.#current.peek();
     if (previous.href === location.href) {
       this.#pending = undefined;
-      if (this.#window.location.href !== location.href) {
-        const history = this.#window.history;
-        history.replaceState(history.state, "", location.href);
-      }
+      this.#writeLocation(location.href, true);
       return;
     }
     const pending = { href: location.href };
     this.#pending = pending;
-    let prevented = false;
-    let settled = false;
+    let deferred = false;
     const navigation: Navigation = {
       from: previous,
       to: location,
-      prevent: () => {
-        prevented = true;
+      defer: () => {
+        deferred = true;
       },
-      resolve: () => {
-        if (settled || this.#pending !== pending) return;
-        settled = true;
-        this.#pending = undefined;
-        if (this.#window.location.href !== location.href) {
-          const history = this.#window.history;
-          if (options.replace || fromBrowser)
-            history.replaceState(history.state, "", location.href);
-          else history.pushState(null, "", location.href);
+      resume: () => {
+        if (this.#pending !== pending) return;
+        let title: string | undefined;
+        try {
+          if (!options.silent) title = this.#title(location);
+        } catch (error) {
+          navigation.cancel();
+          throw error;
         }
-        this.#commit(location, options.silent ?? false);
+        if (this.#pending !== pending) return;
+        this.#pending = undefined;
+        this.#writeLocation(location.href, fromBrowser || !!options.replace);
+        this.#commit(location, title);
       },
-      reject: () => {
-        if (settled || this.#pending !== pending) return;
-        settled = true;
+      cancel: () => {
+        if (this.#pending !== pending) return;
         this.#pending = undefined;
-        if (this.#window.location.href !== previous.href) {
-          const history = this.#window.history;
-          history.replaceState(history.state, "", previous.href);
-        }
+        this.#writeLocation(previous.href, true);
       },
     };
 
     try {
       this.emit("beforeNavigate", navigation);
     } catch (error) {
-      navigation.reject();
+      navigation.cancel();
       throw error;
     }
-    if (!prevented) navigation.resolve();
+    if (!deferred) navigation.resume();
   }
 
-  #commit(location: RouteLocation, silent: boolean, initial = false): void {
-    const change = getChange(initial ? undefined : this.#current.peek(), location);
+  #writeLocation(href: string, replace: boolean): void {
+    if (this.#window.location.href === href) return;
+    const { history } = this.#window;
+    if (replace) history.replaceState(history.state, "", href);
+    else history.pushState(null, "", href);
+  }
+
+  #title(location: RouteLocation): string {
+    const title = location.route?.title;
+    return (typeof title === "function" ? title(location) : title) ?? this.#initialTitle;
+  }
+
+  #commit(location: RouteLocation, title: string | undefined, initial = false): void {
+    if (title === undefined) {
+      this.#current.value = location;
+      return;
+    }
+    const change = describeChange(initial ? undefined : this.#current.peek(), location);
     batch(() => {
       this.#current.value = location;
-      if (silent) return;
       this.#lastChange = change;
-      const title = location.route?.title;
-      this.#window.document.title =
-        (typeof title === "function" ? title(location) : title) ?? this.#initialTitle;
-      this.emit("changed", change);
+      this.#window.document.title = title;
+      this.emit("change", change);
     });
   }
 }

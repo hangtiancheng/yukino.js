@@ -1,9 +1,9 @@
 import { EventEmitter } from "./event-emitter.js";
-import { withDocument } from "./jsx-runtime.js";
+import { withDocument } from "./document.js";
 import { runAll } from "./lifecycle.js";
 import type { Router } from "./router.js";
 import { State } from "./state.js";
-import { nodeId } from "./utilities.js";
+import { ensureElementId } from "./utilities.js";
 import { updateProps, viewLifecycle } from "./view.js";
 import type { ViewConstructor, ViewInstance, ViewLifecycle } from "./view.js";
 
@@ -42,7 +42,7 @@ export class ViewFrame<AppData extends object = Record<never, never>> extends Ev
   constructor(element: Element, options: ViewFrameOptions<AppData> = {}) {
     super();
     this.element = element;
-    this.id = nodeId(element);
+    this.id = ensureElementId(element);
     this.state = options.state ?? new State<AppData>();
     this.router = options.router;
     this.reportError = options.onError ?? ((error) => console.error(error));
@@ -56,16 +56,16 @@ export class ViewFrame<AppData extends object = Record<never, never>> extends Ev
     return [...this.#children.values()];
   }
 
-  get(target: string | Element): ViewFrame<AppData> | undefined {
+  find(target: string | Element): ViewFrame<AppData> | undefined {
     if (target === this.id || target === this.element) return this;
     for (const child of this.#children.values()) {
-      const match = child.get(target);
+      const match = child.find(target);
       if (match) return match;
     }
     return undefined;
   }
 
-  async mountView<Props extends object, Instance extends ViewInstance<Props>>(
+  async mount<Props extends object, Instance extends ViewInstance<Props>>(
     type: ViewConstructor<Props, AppData, Instance>,
     props: NoInfer<Readonly<Props>>,
   ): Promise<Instance | undefined> {
@@ -77,18 +77,17 @@ export class ViewFrame<AppData extends object = Record<never, never>> extends Ev
     }
 
     const version = this.#version + 1;
-    this.unmountView();
+    this.unmount();
     if (this.#destroyed || this.#version !== version) return undefined;
 
     const ready = Promise.withResolvers<boolean>();
     this.#ready = ready.promise;
     let view: Instance;
     try {
-      view = withDocument(this.element.ownerDocument, () => new type({ owner: this, props }));
+      view = withDocument(this.element.ownerDocument, () => new type({ frame: this, props }));
     } catch (error) {
       ready.reject(error);
-      await ready.promise;
-      return undefined;
+      return ready.promise.then(() => undefined);
     }
     if (this.#version !== version) {
       ready.resolve(false);
@@ -132,7 +131,7 @@ export class ViewFrame<AppData extends object = Record<never, never>> extends Ev
       this.#children.set(element, child);
       child.#parent = this;
     }
-    void child.mountView(type, props).catch(this.reportError);
+    void child.mount(type, props).catch(this.reportError);
     return child;
   }
 
@@ -163,7 +162,7 @@ export class ViewFrame<AppData extends object = Record<never, never>> extends Ev
     }
   }
 
-  unmountView(): void {
+  unmount(): void {
     this.#version++;
     const mount = this.#mount;
     this.#mount = undefined;
@@ -177,7 +176,7 @@ export class ViewFrame<AppData extends object = Record<never, never>> extends Ev
     this.#destroyed = true;
     if (this.#parent) this.#parent.#children.delete(this.element);
     this.#parent = undefined;
-    runAll([() => this.unmountView(), () => this.emit("destroy", this)]);
+    runAll([() => this.unmount(), () => this.emit("destroy", this)]);
   }
 
   async #start(mount: Mount, ready: PromiseWithResolvers<boolean>): Promise<void> {

@@ -1,69 +1,49 @@
-import mitt from "mitt";
-import type { Emitter } from "mitt";
-
-type EmitterFactory = <Events extends Record<string | symbol, unknown>>() => Emitter<Events>;
-
-function resolveMitt(factory: EmitterFactory | { default: EmitterFactory }): EmitterFactory {
-  return typeof factory === "function" ? factory : factory.default;
-}
-
-const createEmitter = resolveMitt(mitt);
-
 export type EventListener<Payload> = (payload: Payload) => void;
-
-interface EventChannel<Payload> {
-  readonly emitter: Emitter<{ event: Payload }>;
-  readonly subscriptions: Map<EventListener<Payload>, () => void>;
-}
+type Subscriptions<Payload> = Map<EventListener<Payload>, () => void>;
 
 export class EventEmitter<Events extends object> {
-  readonly #channels: { [Event in keyof Events]?: EventChannel<Events[Event]> } = {};
+  readonly #channels: { [Name in keyof Events]?: Subscriptions<Events[Name]> } =
+    Object.create(null);
 
-  constructor() {
-    Object.setPrototypeOf(this.#channels, null);
-  }
-
-  on<Event extends keyof Events>(event: Event, listener: EventListener<Events[Event]>): () => void {
-    const { emitter, subscriptions } = (this.#channels[event] ??= {
-      emitter: createEmitter(),
-      subscriptions: new Map(),
-    });
-    const existing = subscriptions.get(listener);
+  on<Name extends keyof Events>(name: Name, listener: EventListener<Events[Name]>): () => void {
+    const channel = (this.#channels[name] ??= new Map());
+    const existing = channel.get(listener);
     if (existing) return existing;
 
-    const deliver: EventListener<Events[Event]> = (payload) => {
-      if (subscriptions.get(listener) === unsubscribe) listener(payload);
-    };
     const unsubscribe = () => {
-      if (subscriptions.get(listener) !== unsubscribe) return;
-      subscriptions.delete(listener);
-      emitter.off("event", deliver);
-      if (subscriptions.size === 0) delete this.#channels[event];
+      if (channel.get(listener) !== unsubscribe) return;
+      channel.delete(listener);
+      if (channel.size === 0) delete this.#channels[name];
     };
-    subscriptions.set(listener, unsubscribe);
-    emitter.on("event", deliver);
+    channel.set(listener, unsubscribe);
     return unsubscribe;
   }
 
-  once<Event extends keyof Events>(
-    event: Event,
-    listener: EventListener<Events[Event]>,
-  ): () => void {
-    const unsubscribe = this.on(event, (payload) => {
+  once<Name extends keyof Events>(name: Name, listener: EventListener<Events[Name]>): () => void {
+    const unsubscribe = this.on(name, (payload) => {
       unsubscribe();
       listener(payload);
     });
     return unsubscribe;
   }
 
-  off<Event extends keyof Events>(event: Event, listener?: EventListener<Events[Event]>): void {
-    const subscriptions = this.#channels[event]?.subscriptions;
-    if (!subscriptions) return;
-    if (listener) subscriptions.get(listener)?.();
-    else for (const unsubscribe of subscriptions.values()) unsubscribe();
+  off<Name extends keyof Events>(name: Name, listener?: EventListener<Events[Name]>): void {
+    const channel = this.#channels[name];
+    if (!channel) return;
+    if (listener) channel.get(listener)?.();
+    else {
+      channel.clear();
+      delete this.#channels[name];
+    }
   }
 
-  emit<Event extends keyof Events>(event: Event, payload: Events[Event]): void {
-    this.#channels[event]?.emitter.emit("event", payload);
+  emit<Name extends keyof Events>(name: Name, payload: Events[Name]): void {
+    const channel = this.#channels[name];
+    if (!channel) return;
+    // A listener removed and re-added during dispatch belongs to the next emission.
+    const snapshot = [...channel];
+    for (const [listener, subscription] of snapshot) {
+      if (channel.get(listener) === subscription) listener(payload);
+    }
   }
 }

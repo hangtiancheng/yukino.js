@@ -1,8 +1,8 @@
 # JSX rendering and signals
 
 The implementation spans `src/jsx-runtime.ts`, `src/jsx-types.ts`,
-`src/renderer.ts`, and `src/reactivity.ts`. The focused tests are
-`tests/rendering.test.tsx` and `tests/signals.test.tsx`.
+`src/dom-nodes.ts`, `src/dom-bindings.ts`, `src/document.ts`, `src/renderer.ts`, and `src/reactivity.ts`. The focused tests are
+`tests/rendering.test.tsx`, `tests/reconciliation.test.tsx`, and `tests/signals.test.tsx`.
 
 ## Choosing the reactive scope
 
@@ -32,11 +32,11 @@ function mountCounter(root: Element): () => void {
 
 ## DOM identity and bindings
 
-- Use stable `string` or `number` keys for reordered siblings. Duplicate keys and repeated references to the same sibling node throw. A keyed function component can render one DOM node or one signal region. Use a wrapper element when keying a component with several roots.
+- Use stable `string` or `number` keys for reordered siblings. Duplicate keys and repeated references to the same sibling node throw. A keyed function component can render one DOM node or one signal region. Use a wrapper element when keying a component with several roots. The package exports `createElement` for transforms that emit it when a key follows a prop spread.
 - Unkeyed children reconcile by position. JSX-created elements can be reused when tag, namespace, custom-element `is` value, and outlet ownership match. Supply existing DOM nodes in the correct namespace to retain their identity.
 - A callback `ref` receives the mounted element and later `null` on removal or replacement of the callback. Prefer stable callbacks when the ref installation owns a resource. The renderer disposes removed signal subscriptions and refs.
 - `onClick`, `onDoubleClick`, and `onClickCapture` bind native events in the expected phase. `on:click` uses an explicit event name. `onGotPointerCapture` and `onLostPointerCapture` name native events themselves.
-- `style` takes CSS text. Text children are rendered as text nodes. JSX supports DOM nodes, fragments, arrays, signals and scalar children, with nullish values and booleans treated as empty children.
+- `style` accepts CSS text, a Preact CSS properties object, or a signal of either form. Include units in strings such as `"12px"`. Numeric values are serialized verbatim. Text children are rendered as text nodes. JSX supports DOM nodes, fragments, arrays, signals and scalar children, with nullish values and booleans treated as empty children.
 
 ## Attributes and forms
 

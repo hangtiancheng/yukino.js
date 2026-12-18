@@ -7,7 +7,7 @@ type Awaitable<Value> = Value | PromiseLike<Value>;
 
 export interface ServiceRequest {
   readonly name: string;
-  readonly cacheTtl?: number;
+  readonly cacheTtlMs?: number;
 }
 
 export interface ServiceResponse<Request extends ServiceRequest, Data> {
@@ -21,16 +21,28 @@ export type ServiceResult<Request extends ServiceRequest, Data> =
 
 export type ServiceTarget<Request extends ServiceRequest> = Request | Request["name"];
 
-export interface ServiceMetadata<Request extends ServiceRequest, Data> {
-  readonly request: Request;
+export interface ServiceDefinition<Request extends ServiceRequest, Data> {
+  readonly request: Readonly<Request>;
   readonly before?: (request: Readonly<Request>) => Awaitable<void>;
   readonly after?: (response: ServiceResponse<Request, Data>) => Awaitable<void>;
   readonly invalidates?: readonly Request["name"][];
 }
 
-export interface ServiceManagerOptions<Request extends ServiceRequest> {
+export interface ServiceClientOptions<Request extends ServiceRequest> {
   readonly capacity?: number;
   readonly cacheKey?: (request: Readonly<Request>) => string;
+}
+
+export interface RequestOptions {
+  readonly refresh?: boolean;
+}
+
+export interface BatchOptions<Request extends ServiceRequest, Data> extends RequestOptions {
+  readonly onResult?: (
+    result: ServiceResult<Request, Data>,
+    index: number,
+    finished: boolean,
+  ) => Awaitable<void>;
 }
 
 interface ServiceEvents<Request extends ServiceRequest, Data> {
@@ -48,18 +60,18 @@ interface InFlight<Request extends ServiceRequest, Data> {
   readonly result: Promise<ServiceResult<Request, Data>>;
 }
 
-export class ServiceManager<Request extends ServiceRequest, Data> extends EventEmitter<
+export class ServiceClient<Request extends ServiceRequest, Data> extends EventEmitter<
   ServiceEvents<Request, Data>
 > {
   readonly #transport: (request: Readonly<Request>) => Awaitable<Data>;
   readonly #cacheKey: (request: Readonly<Request>) => string;
   readonly #cache: LRUCache<string, CachedResponse<Request, Data>>;
-  readonly #metadata = new Map<Request["name"], ServiceMetadata<Request, Data>>();
+  readonly #definitions = new Map<Request["name"], ServiceDefinition<Request, Data>>();
   readonly #inFlight = new Map<string, InFlight<Request, Data>>();
 
   constructor(
     transport: (request: Readonly<Request>) => Awaitable<Data>,
-    { capacity = 20, cacheKey = defaultCacheKey }: ServiceManagerOptions<Request> = {},
+    { capacity = 20, cacheKey = defaultCacheKey }: ServiceClientOptions<Request> = {},
   ) {
     super();
     this.#transport = transport;
@@ -67,28 +79,35 @@ export class ServiceManager<Request extends ServiceRequest, Data> extends EventE
     this.#cache = new LRUCache({ max: capacity });
   }
 
-  register(...metadata: readonly ServiceMetadata<Request, Data>[]): this {
-    for (const entry of metadata) {
+  register(...definitions: readonly ServiceDefinition<Request, Data>[]): this {
+    for (const entry of definitions) {
       const name = entry.request.name;
-      this.clear(name);
-      this.#metadata.set(name, { ...entry, request: { ...entry.request } });
+      this.invalidate(name);
+      this.#definitions.set(
+        name,
+        Object.freeze({
+          ...entry,
+          request: Object.freeze({ ...entry.request }),
+          ...(entry.invalidates && { invalidates: Object.freeze([...entry.invalidates]) }),
+        }),
+      );
     }
     return this;
   }
 
-  metadata(name: Request["name"]): ServiceMetadata<Request, Data> | undefined {
-    return this.#metadata.get(name);
+  getDefinition(name: Request["name"]): ServiceDefinition<Request, Data> | undefined {
+    return this.#definitions.get(name);
   }
 
   #resolve(target: ServiceTarget<Request>): Readonly<Request> {
-    const metadata = this.metadata(typeof target === "string" ? target : target.name);
-    if (typeof target !== "string") return Object.freeze({ ...metadata?.request, ...target });
-    if (!metadata) throw new Error(`Unknown service request "${target}"`);
-    return Object.freeze({ ...metadata.request });
+    const definition = this.getDefinition(typeof target === "string" ? target : target.name);
+    if (typeof target !== "string") return Object.freeze({ ...definition?.request, ...target });
+    if (!definition) throw new Error(`Unknown service request "${target}"`);
+    return definition.request;
   }
 
   #key(request: Readonly<Request>): string | undefined {
-    return request.cacheTtl && request.cacheTtl > 0
+    return request.cacheTtlMs && request.cacheTtlMs > 0
       ? JSON.stringify([request.name, this.#cacheKey(request)])
       : undefined;
   }
@@ -101,24 +120,31 @@ export class ServiceManager<Request extends ServiceRequest, Data> extends EventE
     return undefined;
   }
 
-  cached(target: ServiceTarget<Request>): ServiceResponse<Request, Data> | undefined {
+  getCached(target: ServiceTarget<Request>): ServiceResponse<Request, Data> | undefined {
     const key = this.#key(this.#resolve(target));
     return key === undefined ? undefined : this.#cached(key);
   }
 
-  clear(...names: readonly Request["name"][]): void {
-    const selected = new Set(names);
-    for (const [key, { response }] of this.#cache.entries()) {
-      if (selected.has(response.request.name)) this.#cache.delete(key);
+  invalidate(...names: readonly Request["name"][]): void {
+    if (!names.length) {
+      this.#cache.clear();
+      this.#inFlight.clear();
+      return;
     }
+    const selected = new Set(names);
+    const expired: string[] = [];
+    for (const [key, { response }] of this.#cache) {
+      if (selected.has(response.request.name)) expired.push(key);
+    }
+    for (const key of expired) this.#cache.delete(key);
     for (const [key, { name }] of this.#inFlight) {
       if (selected.has(name)) this.#inFlight.delete(key);
     }
   }
 
-  async get(
+  async request(
     target: ServiceTarget<Request>,
-    refresh = false,
+    { refresh = false }: RequestOptions = {},
   ): Promise<ServiceResult<Request, Data>> {
     const request = this.#resolve(target);
     let key: string | undefined;
@@ -137,37 +163,43 @@ export class ServiceManager<Request extends ServiceRequest, Data> extends EventE
       }
     }
 
-    const requestKey = key;
-    const metadata = this.metadata(request.name);
-    const result: Promise<ServiceResult<Request, Data>> = Promise.resolve().then(async () => {
-      let outcome: ServiceResult<Request, Data>;
-      try {
-        this.emit("begin", request);
-        await metadata?.before?.(request);
-        const response = { request, data: await this.#transport(request) };
-        await metadata?.after?.(response);
-        if (requestKey === undefined || this.#inFlight.get(requestKey)?.result === result) {
-          if (metadata?.invalidates?.length) this.clear(...metadata.invalidates);
-          if (requestKey !== undefined) {
-            this.#cache.set(requestKey, {
-              response,
-              expiresAt: Date.now() + (request.cacheTtl ?? 0),
+    const definition = this.getDefinition(request.name);
+    // Publish the promise before hooks can start a second request for this key.
+    const result = Promise.resolve().then(async () => {
+      const outcome = await this.#execute(request, definition);
+      // An invalidation may already have replaced this flight.
+      if (key === undefined || this.#inFlight.get(key)?.result === result) {
+        if (key !== undefined) this.#inFlight.delete(key);
+        if (outcome.ok) {
+          if (definition?.invalidates?.length) this.invalidate(...definition.invalidates);
+          if (key !== undefined) {
+            this.#cache.set(key, {
+              response: outcome.response,
+              expiresAt: Date.now() + (request.cacheTtlMs ?? 0),
             });
           }
-        }
-        outcome = { ok: true, response };
-      } catch (error) {
-        outcome = { ok: false, request, error };
-      } finally {
-        if (requestKey !== undefined && this.#inFlight.get(requestKey)?.result === result) {
-          this.#inFlight.delete(requestKey);
         }
       }
       this.emit("end", outcome);
       return outcome;
     });
-    if (requestKey !== undefined) this.#inFlight.set(requestKey, { name: request.name, result });
+    if (key !== undefined) this.#inFlight.set(key, { name: request.name, result });
     return result;
+  }
+
+  async #execute(
+    request: Readonly<Request>,
+    definition: ServiceDefinition<Request, Data> | undefined,
+  ): Promise<ServiceResult<Request, Data>> {
+    try {
+      this.emit("begin", request);
+      await definition?.before?.(request);
+      const response = Object.freeze({ request, data: await this.#transport(request) });
+      await definition?.after?.(response);
+      return { ok: true, response };
+    } catch (error) {
+      return { ok: false, request, error };
+    }
   }
 }
 
@@ -177,32 +209,35 @@ function defaultCacheKey(request: Readonly<ServiceRequest>): string {
   return serializeCacheKey([request]);
 }
 
-export class Service<Request extends ServiceRequest, Data> {
-  readonly #manager: ServiceManager<Request, Data>;
+export class ServiceQueue<Request extends ServiceRequest, Data> {
+  readonly #client: ServiceClient<Request, Data>;
   readonly #lifetime = new AbortController();
   readonly #queue = new PQueue({ concurrency: 1 });
 
-  constructor(manager: ServiceManager<Request, Data>) {
-    this.#manager = manager;
+  constructor(client: ServiceClient<Request, Data>) {
+    this.#client = client;
   }
 
-  all(
-    targets: ServiceTarget<Request> | readonly ServiceTarget<Request>[],
+  batch(
+    targets: readonly ServiceTarget<Request>[],
+    { refresh = false, onResult }: BatchOptions<Request, Data> = {},
   ): Promise<readonly ServiceResult<Request, Data>[]> {
-    return this.#send(targets, false);
-  }
-
-  refresh(
-    targets: ServiceTarget<Request> | readonly ServiceTarget<Request>[],
-  ): Promise<readonly ServiceResult<Request, Data>[]> {
-    return this.#send(targets, true);
-  }
-
-  forEachResult(
-    targets: ServiceTarget<Request> | readonly ServiceTarget<Request>[],
-    onResult: (result: ServiceResult<Request, Data>, index: number, finished: boolean) => void,
-  ): Promise<readonly ServiceResult<Request, Data>[]> {
-    return this.#send(targets, false, onResult);
+    const requests = [...targets];
+    return this.enqueue(async (signal) => {
+      let completed = 0;
+      const tasks = requests.map(async (target, index) => {
+        const result = await this.#client.request(target, { refresh });
+        completed++;
+        if (!signal.aborted) await onResult?.(result, index, completed === requests.length);
+        return result;
+      });
+      // A failed callback must not let the next batch overtake pending siblings.
+      const settled = await Promise.allSettled(tasks);
+      return settled.map((entry) => {
+        if (entry.status === "rejected") throw entry.reason;
+        return entry.value;
+      });
+    });
   }
 
   enqueue<Result>(task: (signal: AbortSignal) => Awaitable<Result>): Promise<Result> {
@@ -219,24 +254,5 @@ export class Service<Request extends ServiceRequest, Data> {
 
   destroy(): void {
     this.#lifetime.abort();
-  }
-
-  #send(
-    targets: ServiceTarget<Request> | readonly ServiceTarget<Request>[],
-    refresh: boolean,
-    onResult?: (result: ServiceResult<Request, Data>, index: number, finished: boolean) => void,
-  ): Promise<readonly ServiceResult<Request, Data>[]> {
-    const requests = typeof targets === "string" || "name" in targets ? [targets] : [...targets];
-    return this.enqueue(async (signal) => {
-      let completed = 0;
-      return Promise.all(
-        requests.map(async (request, index) => {
-          const result = await this.#manager.get(request, refresh);
-          completed++;
-          if (!signal.aborted) onResult?.(result, index, completed === requests.length);
-          return result;
-        }),
-      );
-    });
   }
 }

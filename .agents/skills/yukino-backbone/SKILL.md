@@ -23,18 +23,17 @@ Configure TypeScript to emit automatic JSX for this package.
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "@yukino.js/backbone",
-    "strict": true,
-    "skipLibCheck": true
+    "strict": true
   }
 }
 ```
 
-This browser configuration skips dependency declaration checks because the
-current `lru-cache` declarations reference `NodeJS.Timeout`.
+Both automatic JSX entry points support browser-only TypeScript projects with
+dependency declaration checks enabled.
 
 Use `boot` with a hash route table for an application or `new Renderer(element)`
 to render directly into a container. When a standalone mount needs a view
-lifecycle, construct a `ViewFrame` and call `mountView`.
+lifecycle, construct a `ViewFrame` and call `mount`.
 
 ```tsx
 import { boot } from "@yukino.js/backbone";
@@ -64,8 +63,8 @@ corresponding owner is torn down.
 ## Working in the package repository
 
 `src/index.ts` defines the public API. Use the corresponding source files and
-tests cited in each reference when changing behavior. Run `pnpm test`,
-`pnpm typecheck`, `pnpm lint`, and `pnpm format:check` for repository checks.
+tests cited in each reference when changing behavior. Run `pnpm check` for source checks, coverage,
+and browser type tests against the built package.
 `pnpm build` emits Rolldown ESM bundles and TypeScript declarations into `dist/`.
 The build copies this skill from `.agents/skills/yukino-backbone/` into the
 package's `skills/yukino-backbone/` directory. Maintain the source skill and its

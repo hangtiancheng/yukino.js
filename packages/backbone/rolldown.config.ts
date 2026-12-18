@@ -11,7 +11,6 @@ export default defineConfig({
     "html-tag-names",
     "lru-cache",
     "mathml-tag-names",
-    "mitt",
     "p-queue",
     "property-information",
     "safe-stable-stringify",

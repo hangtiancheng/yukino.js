@@ -28,7 +28,6 @@ describe("hash routing", () => {
     expect(location.get("fixed")).toBe("yes");
     expect(location.route).toBe(route);
     expect(router.parse("/#/home").route).toBe(route);
-    expect(Router.join("/a/", "../b")).toBe("/b");
   });
 
   test("rejects a browser navigation, ignores duplicate notifications, and cancels stale guards", () => {
@@ -37,7 +36,7 @@ describe("hash routing", () => {
     const navigations: Navigation[] = [];
     const change = vi.fn((navigation: Navigation) => {
       navigations.push(navigation);
-      navigation.prevent();
+      navigation.defer();
     });
     const stopChange = router.on("beforeNavigate", change);
     const subscribe = vi.fn();
@@ -48,26 +47,26 @@ describe("hash routing", () => {
 
     try {
       window.history.replaceState({ marker: true }, "", "/#/external");
-      router.notify();
-      router.notify();
+      router.syncFromLocation();
+      router.syncFromLocation();
       expect(change).toHaveBeenCalledTimes(1);
-      navigations[0]?.reject();
+      navigations[0]?.cancel();
       expect(window.location.hash).toBe("#/home");
       expect(window.history.state).toEqual({ marker: true });
 
       router.navigate("/older");
       router.navigate("/latest");
-      navigations[1]?.resolve();
-      navigations[1]?.reject();
+      navigations[1]?.resume();
+      navigations[1]?.cancel();
       expect(router.snapshot().path).toBe("/home");
-      navigations[2]?.resolve();
-      navigations[2]?.resolve();
+      navigations[2]?.resume();
+      navigations[2]?.resume();
       expect(router.snapshot().path).toBe("/latest");
       expect(subscribe).toHaveBeenCalledTimes(2);
 
       router.navigate("/pending");
       router.stop();
-      navigations[3]?.resolve();
+      navigations[3]?.resume();
       expect(router.snapshot().path).toBe("/latest");
     } finally {
       stopChange();
@@ -88,7 +87,7 @@ describe("hash routing", () => {
 
     try {
       window.history.replaceState(null, "", "/#/failed");
-      expect(() => router.notify()).toThrow(error);
+      expect(() => router.syncFromLocation()).toThrow(error);
       expect(window.location.hash).toBe("");
       const event = new Event("beforeunload", { cancelable: true });
       expect(window.dispatchEvent(event)).toBe(false);
@@ -163,4 +162,77 @@ describe("boot validation", () => {
       removeListener.mockRestore();
     }
   });
+});
+
+test("rolls back a failed title for both programmatic and browser navigations", () => {
+  const failure = new Error("title failed");
+  const router = new Router(window, {
+    routes: {
+      "/broken": {
+        title: () => {
+          throw failure;
+        },
+        render: () => null,
+      },
+      "/ok": { title: "OK", render: () => null },
+    },
+  });
+  router.start();
+  try {
+    const initial = router.snapshot();
+    const change = router.lastChange;
+    const previousTitle = document.title;
+    expect(() => router.navigate("/broken")).toThrow(failure);
+    expect(router.snapshot()).toBe(initial);
+    expect(window.location.href).toBe(initial.href);
+    window.history.replaceState({ marker: true }, "", "/#/broken");
+    expect(() => router.syncFromLocation()).toThrow(failure);
+    expect(window.location.href).toBe(initial.href);
+    expect(router.lastChange).toBe(change);
+    expect(document.title).toBe(previousTitle);
+    router.navigate("/ok");
+    expect(document.title).toBe("OK");
+  } finally {
+    router.stop();
+  }
+});
+
+test("restarts a standalone router after failed startup without retaining old listeners", () => {
+  let fail = true;
+  const router = new Router(window, {
+    defaultRoute: {
+      title: () => {
+        if (fail) throw new Error("not ready");
+        return "ready";
+      },
+      render: () => null,
+    },
+  });
+  const listener = vi.fn();
+  router.subscribe(listener);
+  expect(() => router.start()).toThrow("not ready");
+  fail = false;
+  window.history.replaceState(null, "", "/#/other");
+  window.dispatchEvent(new PopStateEvent("popstate"));
+  expect(listener).not.toHaveBeenCalled();
+  router.start();
+  expect(listener).toHaveBeenCalledOnce();
+  expect(router.snapshot().path).toBe("/other");
+  router.stop();
+});
+
+test("cancels deferred browser navigation when the current path is selected again", () => {
+  window.history.replaceState(null, "", "/#/home");
+  const router = new Router(window);
+  let pending: Navigation | undefined;
+  router.on("beforeNavigate", (navigation) => {
+    pending = navigation;
+    navigation.defer();
+  });
+  window.history.replaceState(null, "", "/#/other");
+  router.syncFromLocation();
+  router.navigate("/home");
+  pending?.resume();
+  expect(window.location.hash).toBe("#/home");
+  expect(router.snapshot().path).toBe("/home");
 });

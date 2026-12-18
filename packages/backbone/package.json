@@ -27,6 +27,7 @@
     }
   },
   "scripts": {
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm test:types",
     "test:watch": "vitest",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -34,6 +35,7 @@
     "build:watch": "rolldown -c --watch",
     "prepack": "pnpm run build",
     "typecheck": "tsc --noEmit",
+    "test:types": "pnpm build && tsc -p tsconfig.consumer.json && tsc -p tsconfig.consumer.json --jsx react-jsxdev",
     "format": "oxfmt --write",
     "format:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings",
@@ -44,7 +46,6 @@
     "html-tag-names": "^2.1.0",
     "lru-cache": "^11.5.4",
     "mathml-tag-names": "^4.0.0",
-    "mitt": "^3.0.1",
     "p-queue": "^9.3.5",
     "preact": "^10.29.8",
     "property-information": "^7.2.0",
