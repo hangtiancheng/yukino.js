@@ -1,0 +1,37 @@
+{
+  "name": "@yukino.js/promises-a-plus",
+  "version": "0.0.0",
+  "private": true,
+  "keywords": [],
+  "license": "MIT",
+  "author": "",
+  "type": "module",
+  "main": "src/my-promise.ts",
+  "types": "src/my-promise.ts",
+  "exports": {
+    ".": {
+      "types": "./src/my-promise.ts",
+      "import": "./src/my-promise.ts",
+      "default": "./src/my-promise.ts"
+    }
+  },
+  "scripts": {
+    "lint": "eslint ./ --fix",
+    "format": "prettier -w ./",
+    "build": "rm -rf ./dist && tsc",
+    "test": "pnpm build && node ./dist/index.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "promises-aplus-tests": "^2.1.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

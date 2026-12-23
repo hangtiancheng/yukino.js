@@ -1,0 +1,95 @@
+{
+  "name": "@yukino.js/backbone",
+  "version": "0.0.2",
+  "description": "A browser application framework with typed state, routing, and DOM JSX",
+  "keywords": [
+    "backbone"
+  ],
+  "license": "MIT",
+  "author": "https://github.com/hangtiancheng",
+  "files": [
+    "dist",
+    "skills"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./jsx-runtime": {
+      "types": "./dist/types/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.js"
+    },
+    "./jsx-dev-runtime": {
+      "types": "./dist/types/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.js"
+    },
+    "./react": {
+      "types": "./dist/types/react.d.ts",
+      "import": "./dist/react.js"
+    },
+    "./webpack": {
+      "types": "./dist/types/webpack.d.ts",
+      "import": "./dist/webpack.js"
+    },
+    "./hmr": {
+      "types": "./dist/types/hmr.d.ts",
+      "import": "./dist/hmr.js"
+    },
+    "./router": {
+      "types": "./dist/types/router.d.ts",
+      "import": "./dist/router.js"
+    },
+    "./store": {
+      "types": "./dist/types/store.d.ts",
+      "import": "./dist/store.js"
+    }
+  },
+  "scripts": {
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm test:types",
+    "test:watch": "vitest",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "build": "rolldown -c && tsc -p tsconfig.build.json",
+    "build:watch": "rolldown -c --watch",
+    "prepack": "pnpm build",
+    "typecheck": "tsc --noEmit",
+    "test:types": "pnpm build && tsc -p tsconfig.consumer.json && tsc -p tsconfig.consumer.json --jsx react-jsxdev",
+    "format": "oxfmt --write",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --fix"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.29.21",
+    "@babel/types": "^7.29.20",
+    "@preact/signals-core": "^1.15.0",
+    "@remix-run/router": "^1.23.4",
+    "esbuild": "^0.28.2",
+    "html-tag-names": "^2.1.0",
+    "lru-cache": "^11.6.4",
+    "magic-string": "^0.30.21",
+    "mathml-tag-names": "^4.0.0",
+    "p-queue": "^9.3.5",
+    "preact": "^10.29.8",
+    "property-information": "^7.2.0",
+    "safe-stable-stringify": "^3.0.1",
+    "svg-tag-names": "^3.0.1",
+    "web-namespaces": "^2.0.1",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@vitest/coverage-v8": "5.1.2",
+    "jsdom": "^31.3.0",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.98.0",
+    "rolldown": "^1.5.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "webpack": "^5.114.2"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

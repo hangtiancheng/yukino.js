@@ -1,0 +1,47 @@
+import { cpSync, rmSync } from "node:fs";
+import { defineConfig } from "rolldown";
+
+const skillSource = new URL("../../.agents/skills/yukino-backbone", import.meta.url);
+const skillOutput = new URL("./skills/yukino-backbone", import.meta.url);
+
+export default defineConfig({
+  input: {
+    react: "src/react.ts",
+    webpack: "src/webpack.ts",
+    hmr: "src/hmr.ts",
+    router: "src/router.tsx",
+    store: "src/store.ts",
+    "webpack-loader": "src/webpack-loader.ts",
+    index: "src/index.ts",
+    "jsx-runtime": "src/jsx-runtime.ts",
+  },
+  external: [
+    /^node:/,
+    /^zustand\//,
+    "@remix-run/router",
+    "@babel/types",
+    "@babel/parser",
+    "magic-string",
+    "esbuild",
+    "@preact/signals-core",
+    "html-tag-names",
+    "lru-cache",
+    "mathml-tag-names",
+    "p-queue",
+    "property-information",
+    "safe-stable-stringify",
+    "svg-tag-names",
+    "web-namespaces",
+  ],
+  plugins: [
+    {
+      name: "copy-skill",
+      writeBundle() {
+        rmSync(skillOutput, { recursive: true, force: true });
+        cpSync(skillSource, skillOutput, { recursive: true });
+      },
+    },
+  ],
+  tsconfig: "tsconfig.json",
+  output: { dir: "dist", format: "esm", sourcemap: true, cleanDir: true },
+});

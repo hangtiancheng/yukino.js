@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "target": "es2024",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "@yukino.js/backbone",
+    "paths": {
+      "@yukino.js/backbone": ["./src/index.ts"],
+      "@yukino.js/backbone/jsx-runtime": ["./src/jsx-runtime.ts"],
+      "@yukino.js/backbone/jsx-dev-runtime": ["./src/jsx-runtime.ts"],
+      "@yukino.js/backbone/react": ["./src/react.ts"],
+      "@yukino.js/backbone/webpack": ["./src/webpack.ts"],
+      "@yukino.js/backbone/hmr": ["./src/hmr.ts"],
+      "@yukino.js/backbone/router": ["./src/router.tsx"],
+      "@yukino.js/backbone/store": ["./src/store.ts"]
+    },
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noUncheckedSideEffectImports": true,
+    "moduleDetection": "force",
+    "skipLibCheck": true
+  },
+  "include": ["src", "tests", "*.config.ts"]
+}

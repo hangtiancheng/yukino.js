@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["vite/client", "node"],
+    "noEmit": true,
+    "jsxImportSource": "@yukino.js/lit-jsx"
+  },
+  "include": ["**/*.ts", "**/*.tsx"]
+}
