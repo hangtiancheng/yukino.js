@@ -2,7 +2,7 @@
 import { test, expect, vi } from "vitest";
 import webpack from "webpack";
 import { transformSync } from "esbuild";
-import type { ResolvedConfig } from "vite";
+import type { ResolvedConfig, UserConfig } from "vite";
 import backbone from "@yukino.js/backbone/react";
 import BackbonePlugin from "@yukino.js/backbone/webpack";
 import loader from "../src/webpack-loader.js";
@@ -41,16 +41,26 @@ test.each([
 
 test("configures Vite automatic JSX and limits refresh to dev clients", () => {
   const plugin = backbone();
-  const config = plugin.config as () => unknown;
+  const config = plugin.config as (options: UserConfig, env: { command: string }) => UserConfig;
   const resolved = plugin.configResolved as (config: ResolvedConfig) => void;
   const transform = plugin.transform as (
     code: string,
     id: string,
     options?: { ssr: boolean },
   ) => { code: string } | undefined;
-  expect(config()).toMatchObject({
+  const dev = { command: "serve" };
+  expect(config({}, dev)).toMatchObject({
     oxc: { jsx: { runtime: "automatic", importSource: "@yukino.js/backbone" } },
+    optimizeDeps: { exclude: ["@yukino.js/backbone"] },
   });
+  expect(config({}, { command: "build" }).optimizeDeps).toBeUndefined();
+  expect(config({ server: { hmr: false } }, dev).optimizeDeps).toBeUndefined();
+  expect(config({ optimizeDeps: { noDiscovery: true } }, dev).optimizeDeps).toBeUndefined();
+  for (const id of ["@yukino.js/backbone", "@yukino.js/backbone/router"]) {
+    expect(config({ optimizeDeps: { include: [id] } }, dev).optimizeDeps).toBeUndefined();
+  }
+  const disabled = backbone({ refresh: false }).config as typeof config;
+  expect(disabled({}, dev).optimizeDeps).toBeUndefined();
   const run = (id: string, ssr = false) => transform("export const X=()=>null", id, { ssr });
   expect(run("a.tsx")).toBeUndefined();
   resolved({ command: "serve", server: {} } as ResolvedConfig);

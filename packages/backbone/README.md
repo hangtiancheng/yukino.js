@@ -174,6 +174,8 @@ import backbone from "@yukino.js/backbone/react";
 export default defineConfig({ plugins: [backbone()] });
 ```
 
+Keep the mount in `main.tsx` and export `App` from a separate component module. The plugin accepts component updates without rerunning the entry, so the root needs no `import.meta.hot.dispose()` handler. Editing the entry itself reloads the page. Call `renderer.clear()` when your application explicitly unmounts the root.
+
 For webpack 5 use an ESM config. The plugin installs a JSX and TypeScript loader. Enable the dev server's HMR transport for live updates.
 
 ```js

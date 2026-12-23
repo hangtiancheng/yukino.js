@@ -1,6 +1,6 @@
 {
   "name": "@yukino.js/backbone",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Reactive DOM JSX with Preact Signals, function components, routing, stores and SWR",
   "keywords": [
     "backbone"

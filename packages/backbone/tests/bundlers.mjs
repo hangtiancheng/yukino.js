@@ -12,7 +12,12 @@ import BackbonePlugin from "@yukino.js/backbone/webpack";
 
 const root = await mkdtemp(join(tmpdir(), "backbone-"));
 const entry = join(root, "Page.tsx");
-const config = { root, configFile: false, logLevel: "error", plugins: [backbone()] };
+const config = {
+  root,
+  configFile: false,
+  logLevel: "error",
+  plugins: [backbone()],
+};
 try {
   const scope = join(root, "node_modules/@yukino.js");
   await mkdir(scope, { recursive: true });
@@ -23,12 +28,20 @@ try {
       return <button onClick={()=>count.value++}>{count}</button>
     }`;
   await writeFile(entry, source);
+  await writeFile(
+    join(root, "main.tsx"),
+    `import { Renderer } from "@yukino.js/backbone";
+     import { Page } from "./Page";
+     new Renderer(document.body).render(<Page initial={5} />);`,
+  );
   const server = await createServer({
     ...config,
     server: { middlewareMode: true, watch: null },
     optimizeDeps: { noDiscovery: true },
   });
   try {
+    const main = await server.transformRequest("/main.tsx");
+    assert.doesNotMatch(main.code, /import\.meta\.hot\.(accept|dispose)\(/);
     const transformed = await server.transformRequest("/Page.tsx");
     assert.match(transformed.code, /import\.meta\.hot\.accept\(/);
     assert.match(transformed.code, /useSignal:count/);

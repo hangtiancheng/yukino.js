@@ -11,10 +11,18 @@ export default function backbone({
   return {
     name: "yukino:backbone",
     enforce: "pre",
-    config() {
+    config({ server, optimizeDeps }, { command }) {
+      // Keep the renderer and the injected /hmr import in the same ESM graph, even for linked packages.
+      const useNativeModules =
+        refresh &&
+        command === "serve" &&
+        server?.hmr !== false &&
+        !optimizeDeps?.noDiscovery &&
+        !optimizeDeps?.include?.some((id) => id === runtime || id.startsWith(runtime + "/"));
       return {
         oxc: { jsx: { runtime: "automatic", importSource: runtime } },
         resolve: { dedupe: [runtime, "@preact/signals-core"] },
+        ...(useNativeModules && { optimizeDeps: { exclude: [runtime] } }),
       };
     },
     configResolved(config) {
