@@ -1,5 +1,18 @@
 # Services, caching, and request lifetimes
 
+## SWR
+
+Import `useSWR` and optional `QueryClient` from `@yukino.js/backbone/swr`.
+Call `useSWR(key, (key, signal) => load(key, signal), options)` inside a function component.
+Use string or array keys including every request input, or pass null to disable a query.
+Read the signals `data`, `error`, `isLoading` and `isValidating`. Bind them directly in JSX
+where possible. A stale result remains visible during refresh. Call `await revalidate()`
+for a manual refresh, or `await mutate(valueOrUpdater)` to update cached data.
+Use `options.client` to isolate users and `options.staleTime` for freshness in milliseconds.
+See `src/swr.ts` and `tests/swr.test.tsx`.
+
+## Registered requests
+
 Share a `ServiceClient<Request, Data>` across consumers to reuse a transport,
 request definitions, cached responses, and in-flight work. Create a
 `ServiceQueue` per consumer to serialize batches and control cancellation.
@@ -7,7 +20,7 @@ A `ServiceResult` exposes `response.data` when `ok` is true and `request` and
 `error` on failure.
 
 ```ts
-import { ServiceClient, ServiceQueue, type ServiceRequest } from "@yukino.js/backbone";
+import { ServiceClient, ServiceQueue, type ServiceRequest } from "@yukino.js/backbone/service";
 
 interface NoteRequest extends ServiceRequest {
   readonly name: "note";

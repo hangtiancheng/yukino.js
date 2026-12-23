@@ -1,91 +1,20 @@
-import { describe, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   Renderer,
-  Router,
   signal,
   computed,
-  ViewFrame,
   useSignal,
   useSignalEffect,
   useComputed,
   useTask,
-  useFrame,
-  useConfirmNavigation,
   useRef,
   useCallback,
   useEffect,
   useMemo,
   useAbortSignal,
-  Outlet,
   observePerformance,
   type PerfEvent,
 } from "@yukino.js/backbone";
-
-const StaticView = () => <p>view</p>;
-
-describe("view routing integration", () => {
-  test("observes selected location changes and releases navigation guards on unmount", async () => {
-    window.history.replaceState(null, "", "/");
-    const router = new Router(window);
-    const frame = new ViewFrame(document.createElement("main"), { router });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    const observed = vi.fn();
-    const dirty = { value: false };
-    const path = router.select((location) => location.path);
-    const selected = router.select((location) => location.get("selected"));
-    function Editor() {
-      useConfirmNavigation("Leave the editor?", () => dirty.value);
-      observed(path.value);
-      return <textarea defaultValue={selected.value ?? ""} />;
-    }
-
-    router.start();
-    try {
-      await frame.mount(Editor, {});
-      router.navigate({ other: "some" });
-      await frame.whenReady();
-      expect(observed).toHaveBeenCalledTimes(1);
-      router.navigate({ selected: "yes" });
-      await frame.whenReady();
-      router.navigate("/next");
-      await frame.whenReady();
-      expect(observed.mock.calls).toEqual([["/"], ["/"], ["/next"]]);
-      dirty.value = true;
-      router.navigate("/blocked");
-      expect(router.snapshot().path).toBe("/next");
-      expect(confirm).toHaveBeenCalledExactlyOnceWith("Leave the editor?");
-      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
-      confirm.mockReturnValue(true);
-      router.navigate("/confirmed");
-      await frame.whenReady();
-      expect(router.snapshot().path).toBe("/confirmed");
-      frame.unmount();
-      confirm.mockReturnValue(false);
-      router.navigate("/unrestricted");
-      expect(router.snapshot().path).toBe("/unrestricted");
-      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
-    } finally {
-      frame.destroy();
-      router.stop();
-      confirm.mockRestore();
-    }
-  });
-});
-
-test("destroys manually mounted children even when the parent has no mounted view", async () => {
-  const root = document.createElement("main");
-  const host = document.createElement("article");
-  root.append(host);
-  const frame = new ViewFrame(root);
-  const child = frame.mountChild(host, StaticView, {});
-  const destroyed = vi.fn();
-  child.on("destroy", destroyed);
-  await frame.whenReady();
-  expect(root.textContent).toBe("view");
-  frame.destroy();
-  expect(destroyed).toHaveBeenCalledOnce();
-  expect(root.textContent).toBe("");
-});
 
 test("isolates signal reads, skips equal props, and retains keyed state across moves", async () => {
   const root = document.createElement("main");
@@ -146,61 +75,30 @@ test("isolates signal reads, skips equal props, and retains keyed state across m
 });
 
 test("invalidates effects only on dependency changes and cleans up in reverse order", async () => {
-  const frame = new ViewFrame(document.createElement("main"));
+  const renderer = new Renderer(document.createElement("main"));
   const log: string[] = [];
   let abort: AbortSignal;
   const memo = vi.fn(() => "value");
   function Child({ id, version }: { id: string; version: number }) {
     abort = useAbortSignal();
     const label = useMemo(memo, [id]);
-    useConfirmNavigation("Message", () => true);
     useEffect(() => () => log.push(id), [id]);
     useEffect(() => () => log.push(String(version)));
     return label;
   }
-  await frame.mount(Child, { id: "a", version: 1 });
-  await frame.mount(Child, { id: "a", version: 2 });
-  await frame.mount(Child, { id: "b", version: 3 });
+  renderer.render(<Child id="a" version={1} />);
+  renderer.render(<Child id="a" version={2} />);
+  renderer.render(<Child id="b" version={3} />);
   expect(memo).toHaveBeenCalledTimes(2);
   expect(log).toEqual(["1", "a", "2"]);
-  frame.destroy();
+  renderer.clear();
   expect(log).toEqual(["1", "a", "2", "3", "b"]);
   expect(abort!.aborted).toBe(true);
-  await expect(frame.mount(StaticView, {})).rejects.toThrow("destroyed");
-  await frame.whenReady();
-});
-
-test("aggregates effect errors, skips superseded mounts and waits for replacements", async () => {
-  const frame = new ViewFrame(document.createElement("main"));
-  const errors = [new Error("setup"), new Error("cleanup")];
-  function Broken() {
-    useEffect(
-      () => () => {
-        throw errors[1];
-      },
-      [],
-    );
-    useEffect(() => {
-      throw errors[0];
-    }, []);
-    return "broken";
-  }
-  await expect(frame.mount(Broken, {})).rejects.toMatchObject({ errors });
-  const stale = frame.mount(Broken, {});
-  const wait = frame.whenReady();
-  const current = frame.mount(StaticView, {});
-  await expect(stale).resolves.toBe(false);
-  await expect(current).resolves.toBe(true);
-  await wait;
-  expect(frame.element.textContent).toBe("view");
-  expect(frame.find("missing")).toBeUndefined();
-  expect(() => frame.mountChild(frame.element, StaticView, {})).toThrow("host inside");
-  frame.destroy();
 });
 
 test("waits for async child effects, reports errors and aborts on teardown", async () => {
   const onError = vi.fn();
-  const frame = new ViewFrame(document.createElement("main"), { onError });
+  const renderer = new Renderer(document.createElement("main"), { onError });
   const gate = Promise.withResolvers<void>();
   const ready = Promise.withResolvers<AbortSignal>();
   function Child() {
@@ -210,52 +108,45 @@ test("waits for async child effects, reports errors and aborts on teardown", asy
     }, []);
     return null;
   }
-  await frame.mount(() => <Outlet component={Child} props={{}} tag="article" />, {});
+  renderer.render(<Child />);
   const signal = await ready.promise;
-  const child = frame.children()[0]!;
-  expect(frame.find(child.element)).toBe(child);
-  const result = expect(frame.whenReady()).rejects.toThrow("async");
+  const result = expect(renderer.whenReady()).rejects.toThrow("async");
   gate.reject(new Error("async"));
   await result;
   expect(onError).toHaveBeenCalledOnce();
-  frame.unmountChild(child.element);
+  renderer.render(null);
   expect(signal.aborted).toBe(true);
-  frame.destroy();
+  renderer.clear();
 });
 
 test("disposes signal tracking and pending effects on synchronous unmount", async () => {
-  const frame = new ViewFrame(document.createElement("main"));
+  const renderer = new Renderer(document.createElement("main"));
   const unwatched = vi.fn();
   const visible = signal(true, { unwatched });
   function Leaving() {
-    if (visible.value) useFrame().unmount();
+    if (visible.value) renderer.clear();
     return <b>gone</b>;
   }
-  await expect(frame.mount(Leaving, {})).resolves.toBe(false);
+  renderer.render(<Leaving />);
   expect(unwatched).toHaveBeenCalledOnce();
   const later = vi.fn();
   function Redirect() {
     useEffect(() => {
-      frame.unmount();
+      renderer.clear();
       return later;
     }, []);
     useEffect(later, []);
     return null;
   }
-  await frame.mount(Redirect, {});
+  renderer.render(<Redirect />);
   expect(later).toHaveBeenCalledOnce();
-  expect(frame.element.childNodes).toHaveLength(0);
-  frame.destroy();
+
+  renderer.clear();
 });
 
 test("detects invalid hooks and isolates performance observers", () => {
   expect(() => useSignal(0)).toThrow("function component");
   const renderer = new Renderer(document.createElement("main"));
-  expect(() =>
-    renderer.render(() => {
-      useFrame();
-    }),
-  ).toThrow("ViewFrame");
   const mode = signal(0);
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const stop = observePerformance(() => {
@@ -301,5 +192,155 @@ test("commits parent changes before dirty descendants sharing the same signal", 
     [0, 0],
     [1, 1],
   ]);
+  renderer.clear();
+});
+
+import { Profiler, useSyncExternalStore, useId } from "@yukino.js/backbone";
+
+test("retains stable subscriptions through prop changes and bursts, drops unused dependencies", async () => {
+  const watched = vi.fn();
+  const unwatched = vi.fn();
+  const source = signal(0, { watched, unwatched });
+  const show = signal(true);
+  const root = document.createElement("section");
+  const renderer = new Renderer(root);
+  let renders = 0;
+  function Page({ label }: { label: string }) {
+    renders++;
+    return show.value && label + source.value;
+  }
+  renderer.render(<Page label="a" />);
+  renderer.render(<Page label="b" />);
+  for (let i = 1; i <= 10000; i++) source.value = i;
+  await renderer.whenReady();
+  expect(renders).toBe(3);
+  expect(root.textContent).toBe("b10000");
+  expect(watched).toHaveBeenCalledOnce();
+  expect(unwatched).not.toHaveBeenCalled();
+  show.value = false;
+  await renderer.whenReady();
+  expect(unwatched).toHaveBeenCalledOnce();
+  source.value++;
+  await renderer.whenReady();
+  expect(renders).toBe(4);
+  renderer.clear();
+});
+
+test("profiles only descendants and releases stable external subscriptions", async () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  const report = vi.fn();
+  let update!: () => void;
+  let value = 0;
+  const stop = vi.fn();
+  const subscribe = vi.fn((notify: () => void) => {
+    update = notify;
+    return stop;
+  });
+  const read = () => value;
+  function Widget() {
+    const id = useId();
+    return <span id={id}>{useSyncExternalStore(subscribe, read)}</span>;
+  }
+  renderer.render([
+    <Profiler id="one" onRender={report}>
+      <Widget />
+    </Profiler>,
+    <Widget />,
+  ]);
+  const id = root.children[0]!.id;
+  expect(id).not.toBe(root.children[1]!.id);
+  expect(report).toHaveBeenCalledExactlyOnceWith(
+    "one",
+    "mount",
+    expect.any(Number),
+    expect.any(Number),
+    "Widget",
+  );
+  renderer.render(
+    <Profiler id="one" onRender={report}>
+      <Widget />
+    </Profiler>,
+  );
+  renderer.clear();
+  expect(stop).toHaveBeenCalledTimes(2);
+  renderer.render(
+    <Profiler id="two" onRender={report}>
+      <Widget />
+    </Profiler>,
+  );
+  const stable = root.children[0]!.id;
+  value++;
+  update();
+  await renderer.whenReady();
+  expect(root.textContent).toBe("1");
+  expect(root.children[0]!.id).toBe(stable);
+  expect(subscribe).toHaveBeenCalledTimes(3);
+  expect(report.mock.lastCall?.slice(0, 2)).toEqual(["two", "update"]);
+  renderer.clear();
+});
+
+test("awaits successful tasks and recovers after a failed task", async () => {
+  const root = document.createElement("main");
+  const onError = vi.fn();
+  const renderer = new Renderer(root, { onError });
+  const value = signal("pending");
+  function Page({ fail }: { fail: boolean }) {
+    useTask(async () => {
+      await Promise.resolve();
+      if (fail) throw new Error("failed");
+      value.value = "done";
+    }, [fail]);
+    return value.value;
+  }
+  renderer.render(<Page fail />);
+  await expect(renderer.whenReady()).rejects.toThrow("failed");
+  await renderer.whenReady();
+  renderer.render(<Page fail={false} />);
+  await renderer.whenReady();
+  expect(root.textContent).toBe("done");
+  expect(onError).toHaveBeenCalledOnce();
+  renderer.clear();
+});
+
+test("isolates profiler errors and signal reads", async () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const ignored = signal(0);
+  const Row = () => "ok";
+  try {
+    renderer.render(
+      <Profiler
+        id="row"
+        onRender={() => {
+          throw Error(String(ignored.value));
+        }}
+      >
+        <Row />
+      </Profiler>,
+    );
+    ignored.value++;
+    await renderer.whenReady();
+    expect(error).toHaveBeenCalledOnce();
+    expect(root.textContent).toBe("ok");
+  } finally {
+    renderer.clear();
+    error.mockRestore();
+  }
+});
+
+test("allows a failed mount to retry even with identical props", () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  let ready = false;
+  function Page() {
+    if (!ready) throw new Error("wait");
+    return "ready";
+  }
+  expect(() => renderer.render(<Page />)).toThrow("wait");
+  ready = true;
+  renderer.render(<Page />);
+  expect(root.textContent).toBe("ready");
   renderer.clear();
 });

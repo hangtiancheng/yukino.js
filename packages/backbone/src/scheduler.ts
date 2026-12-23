@@ -1,5 +1,4 @@
 import { runAll } from "./lifecycle.js";
-import type { ViewFrame } from "./view-frame.js";
 
 // One microtask per renderer. A parent commit may consume or remove queued child work.
 export class Scheduler {
@@ -8,7 +7,7 @@ export class Scheduler {
   #pending: Promise<void> | undefined;
   #scheduled = false;
 
-  constructor(readonly frame?: ViewFrame) {}
+  constructor(readonly onError: (error: unknown) => void = console.error) {}
 
   enqueue(job: () => void, depth: number): void {
     this.jobs.set(job, depth);
@@ -20,7 +19,7 @@ export class Scheduler {
       this.jobs.clear();
       runAll(jobs);
     });
-    void this.#pending.catch(this.frame?.reportError ?? console.error);
+    void this.#pending.catch(this.onError);
   }
 
   beginRender() {

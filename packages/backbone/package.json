@@ -1,7 +1,7 @@
 {
   "name": "@yukino.js/backbone",
   "version": "0.0.2",
-  "description": "A browser application framework with typed state, routing, and DOM JSX",
+  "description": "Reactive DOM JSX with Preact Signals, function components, routing, stores and SWR",
   "keywords": [
     "backbone"
   ],
@@ -12,6 +12,7 @@
     "skills"
   ],
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/types/index.d.ts",
@@ -44,10 +45,18 @@
     "./store": {
       "types": "./dist/types/store.d.ts",
       "import": "./dist/store.js"
+    },
+    "./service": {
+      "types": "./dist/types/service.d.ts",
+      "import": "./dist/service.js"
+    },
+    "./swr": {
+      "types": "./dist/types/swr.d.ts",
+      "import": "./dist/swr.js"
     }
   },
   "scripts": {
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm test:types",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm test:types && node tests/bundlers.mjs",
     "test:watch": "vitest",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -64,8 +73,9 @@
   "dependencies": {
     "@babel/parser": "^7.29.21",
     "@babel/types": "^7.29.20",
-    "@preact/signals-core": "^1.15.0",
+    "@preact/signals-core": "1.15.0",
     "@remix-run/router": "^1.23.4",
+    "@tanstack/query-core": "^5.108.9",
     "esbuild": "^0.28.2",
     "html-tag-names": "^2.1.0",
     "lru-cache": "^11.6.4",

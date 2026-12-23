@@ -2,30 +2,19 @@ import { htmlTagNames } from "html-tag-names";
 import { mathmlTagNames } from "mathml-tag-names";
 import { svgTagNames } from "svg-tag-names";
 import { webNamespaces } from "web-namespaces";
-import type { Child, Component, IntrinsicElements as Tags, Key } from "./jsx-types.js";
+import type {
+  Child,
+  Component,
+  IntrinsicElements as Tags,
+  Key,
+  JSX,
+  ElementFor,
+} from "./jsx-types.js";
 import { currentDocument } from "./document.js";
 import { bindElement } from "./dom-bindings.js";
-import type { JSX as PreactJSX } from "preact";
 import { fragments, invocations, setKey } from "./dom-nodes.js";
 
-export namespace JSX {
-  export type CSSProperties = PreactJSX.CSSProperties;
-  export type TargetedEvent<
-    Target extends EventTarget,
-    E extends Event = Event,
-  > = PreactJSX.TargetedEvent<Target, E>;
-  export type HTMLAttributes<T extends HTMLElement = HTMLElement> = PreactJSX.HTMLAttributes<T>;
-  export type SVGAttributes<T extends SVGElement = SVGElement> = PreactJSX.SVGAttributes<T>;
-  export type Element = Node;
-  export type ElementType = keyof Tags | Component<never>;
-  export type IntrinsicElements = Tags;
-  export interface ElementChildrenAttribute {
-    children: object;
-  }
-  export interface IntrinsicAttributes {
-    key?: Key;
-  }
-}
+export type { JSX } from "./jsx-types.js";
 
 const htmlTags = new Set(htmlTagNames);
 const svgTags = new Set(
@@ -43,7 +32,12 @@ export function Fragment(props: { children?: Child }): DocumentFragment {
 
 type DevMetadata = [isStaticChildren?: boolean, source?: unknown, self?: unknown];
 interface JSXFactory {
-  <Tag extends keyof Tags>(type: Tag, props: Tags[Tag], key?: Key, ...dev: DevMetadata): Element;
+  <Tag extends keyof Tags>(
+    type: Tag,
+    props: Tags[Tag],
+    key?: Key,
+    ...dev: DevMetadata
+  ): ElementFor<Tag>;
   <Props extends object>(
     type: Component<Props>,
     props: NoInfer<Props>,
@@ -91,7 +85,7 @@ export function createElement<Tag extends keyof Tags>(
   type: Tag,
   props: Tags[Tag],
   ...children: Child[]
-): Element;
+): ElementFor<Tag>;
 export function createElement<Props extends object>(
   type: Component<Props>,
   props: NoInfer<Props> & JSX.IntrinsicAttributes,

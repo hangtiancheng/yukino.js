@@ -28,6 +28,15 @@ function isChildList(child: Child): child is readonly Child[] {
 
 export function childNodes(document: Document, content: Child): Node[] {
   const nodes: Node[] = [];
+  let first: Node | undefined;
+  let supplied: Set<Node> | undefined;
+  function appendNode(node: Node) {
+    if (!first) first = node;
+    else if (first === node || supplied?.has(node))
+      throw new Error("A DOM node can only appear once among its siblings");
+    else (supplied ??= new Set()).add(node);
+    nodes.push(node);
+  }
   const append = (child: Child): void => {
     if (isChildList(child)) {
       for (const nested of child) append(nested);
@@ -44,8 +53,8 @@ export function childNodes(document: Document, content: Child): Node[] {
       } else if (child.nodeType === 11 && fragments.has(child)) {
         append(fragments.get(child));
       } else if (child.nodeType === 11) {
-        for (const nested of child.childNodes) nodes.push(nested);
-      } else nodes.push(child);
+        for (const nested of child.childNodes) appendNode(nested);
+      } else appendNode(child);
     } else if (child != null && typeof child !== "boolean") {
       const text = document.createTextNode(String(child));
       textNodes.add(text);
@@ -53,8 +62,6 @@ export function childNodes(document: Document, content: Child): Node[] {
     }
   };
   append(content);
-  if (nodes.length > 1 && new Set(nodes).size !== nodes.length)
-    throw new Error("A DOM node can only appear once among its siblings");
   return nodes;
 }
 

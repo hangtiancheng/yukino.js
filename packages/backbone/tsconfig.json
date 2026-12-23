@@ -20,6 +20,8 @@
       "@yukino.js/backbone/webpack": ["./src/webpack.ts"],
       "@yukino.js/backbone/hmr": ["./src/hmr.ts"],
       "@yukino.js/backbone/router": ["./src/router.tsx"],
+      "@yukino.js/backbone/service": ["./src/service.ts"],
+      "@yukino.js/backbone/swr": ["./src/swr.ts"],
       "@yukino.js/backbone/store": ["./src/store.ts"]
     },
     "verbatimModuleSyntax": true,

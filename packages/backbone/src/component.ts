@@ -1,4 +1,5 @@
-import { effect, untracked } from "@preact/signals-core";
+import { renderEffect } from "./reactivity.js";
+import { untracked } from "@preact/signals-core";
 import { withDocument } from "./document.js";
 import { familyOf } from "./hmr.js";
 import {
@@ -41,9 +42,19 @@ export function createInstance(
 ) {
   const family = familyOf(original);
   let hooks = createHooks(scheduler, parent);
-  let stop: (() => void) | undefined;
+  const tracker = renderEffect(
+    () => withDocument(document, evaluate),
+    immediate
+      ? undefined
+      : () => {
+          if (dirty) return;
+          dirty = true;
+          scheduler.enqueue(render, hooks.depth);
+        },
+  );
   let dirty = true;
   let reset = false;
+  let failed = false;
 
   function invalidate(remount: boolean) {
     reset ||= remount;
@@ -55,7 +66,13 @@ export function createInstance(
   function evaluate() {
     const type = family?.current ?? original;
     const name = type.name;
-    const content = measure("render", name, () => withHooks(hooks, () => type(props as never)));
+    const content = measure(
+      "render",
+      name,
+      () => withHooks(hooks, () => type(props as never)),
+      parent?.profile,
+      hooks.mounted,
+    );
     if (hooks.disposed) return;
     untracked(() => {
       measure("commit", name, () => commit(content, hooks));
@@ -75,35 +92,22 @@ export function createInstance(
       hooks = createHooks(scheduler, parent);
       runAll([() => commit(null, hooks), () => disposeHooks(previous)]);
     }
-    stop?.();
-    // Keep the dependencies read by a failed render so a later signal can retry it.
-    let initialRun = true;
-    let failure: { error: unknown } | undefined;
-    const dispose = effect(() => {
-      if (!initialRun && !immediate) {
-        dirty = true;
-        scheduler.enqueue(render, hooks.depth);
-        return;
+    try {
+      tracker.execute();
+      failed = false;
+    } catch (error) {
+      // An imported custom hook can change order without changing this module.
+      if (error instanceof HookOrderError && hooks.refresh) invalidate(true);
+      else {
+        failed = true;
+        throw error;
       }
-      try {
-        withDocument(document, evaluate);
-      } catch (error) {
-        if (!initialRun) throw error;
-        failure = { error };
-      }
-      initialRun = false;
-    });
-    if (hooks.disposed) dispose();
-    else stop = dispose;
-    // An imported custom hook can change order without altering this module's signature.
-    if (failure?.error instanceof HookOrderError && hooks.refresh) {
-      invalidate(true);
-    } else if (failure) throw failure.error;
+    }
   }
 
   return {
     update(next: Invocation) {
-      if (!equalProps(props, next.props)) {
+      if (failed || !equalProps(props, next.props)) {
         props = next.props;
         dirty = true;
       }
@@ -112,7 +116,7 @@ export function createInstance(
     dispose() {
       scheduler.jobs.delete(render);
       family?.listeners.delete(invalidate);
-      measure("dispose", original.name, () => runAll([() => stop?.(), () => disposeHooks(hooks)]));
+      measure("dispose", original.name, () => runAll([tracker.dispose, () => disposeHooks(hooks)]));
     },
   };
 }

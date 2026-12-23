@@ -1,4 +1,4 @@
-import { computed, signal, ViewFrame, type Component, type JSX } from "@yukino.js/backbone";
+import { computed, signal, type Component, type JSX } from "@yukino.js/backbone";
 import type { JSX as PreactJSX } from "preact";
 
 const checked = signal(false);
@@ -60,11 +60,6 @@ export const tree: JSX.Element = (
 function Greeting({ name }: { name: string }) {
   return <p>{name}</p>;
 }
-const frame = new ViewFrame(document.body);
-void frame.mount(Greeting, { name: "Ada" });
-// @ts-expect-error mount checks props inferred from the view
-void frame.mount(Greeting, { name: 1 });
-
 import {
   useRef,
   useSignal,
@@ -72,7 +67,6 @@ import {
   type ComponentProps,
   type RefObject,
   type PreactJSX as DOM,
-  Outlet,
 } from "@yukino.js/backbone";
 import {
   createMemoryRouter,
@@ -125,8 +119,6 @@ const router = createMemoryRouter([
     <Route path="/" element={<Page />} />
   </Routes>
 </MemoryRouter>;
-// @ts-expect-error wrong component props
-<Outlet component={Greeting} props={{ name: 1 }} />;
 // @ts-expect-error unknown state
 useCount((s) => s.missing);
 // @ts-expect-error unknown field
@@ -156,3 +148,38 @@ jsxDEV("button", { onClick: (e) => (e.currentTarget.disabled = true) }, undefine
 createElement("input", { checked: label });
 // @ts-expect-error factory checks component props
 createElement(Greeting, { name: 1 });
+
+import { useSWR } from "@yukino.js/backbone/swr";
+import { Profiler, useId, useSyncExternalStore } from "@yukino.js/backbone";
+const mouse: JSX.MouseEventHandler<HTMLButtonElement> = (event) => event.currentTarget.focus();
+const attributes: JSX.HTMLAttributes<HTMLButtonElement> = {
+  onClick: mouse,
+  style: { color: label },
+  children: <Toggle name="one" />,
+};
+createElement("button", attributes).disabled = true;
+createElement("circle", {}).getTotalLength();
+createElement("math", {}).focus();
+function Profile() {
+  const id = useId();
+  const user = useSyncExternalStore(
+    () => () => {},
+    () => 1,
+  );
+  const result = useSWR(["user", user], async ([prefix, id], abort) => {
+    abort.throwIfAborted();
+    return prefix + id.toFixed();
+  });
+  void result.mutate((previous) => previous?.toUpperCase() ?? "");
+  // @ts-expect-error mutation requires data of the same type as the fetcher
+  void result.mutate(123);
+  return (
+    <Profiler id={id} onRender={(_, phase) => phase.toUpperCase()}>
+      <p aria-busy={result.isValidating}>{result.data}</p>
+    </Profiler>
+  );
+}
+<Profile />;
+createMemoryRouter([{ path: "/", lazy: async () => ({ Component: Profile }) }]);
+// @ts-expect-error index routes cannot have child routes
+createMemoryRouter([{ index: true, children: [{ path: "a" }] }]);

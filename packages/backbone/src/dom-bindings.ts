@@ -1,4 +1,4 @@
-import type { ReadonlySignal } from "@preact/signals-core";
+import { computed, type ReadonlySignal } from "@preact/signals-core";
 import { find, html as htmlAttributes, svg as svgAttributes } from "property-information";
 import { webNamespaces } from "web-namespaces";
 import { childNodes, getKey, setKey } from "./dom-nodes.js";
@@ -120,9 +120,29 @@ function attributeValue(
   return value ? "" : null;
 }
 
+// Resolve reactive CSS entries in the binding scope, never in the parent render.
+function resolveStyle(value: unknown) {
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, isSignal(entry) ? entry.value : entry]),
+  );
+}
+
+function bindStyle(value: object) {
+  if (isSignal(value)) return computed(() => resolveStyle(value.value), { name: "style" });
+  if (!Object.values(value).some(isSignal)) return value;
+  return computed(() => resolveStyle(value), { name: "style" });
+}
+
+const styles = new WeakMap<Document, CSSStyleDeclaration>();
 function applyAttribute(element: Element, { name, booleanish }: Attribute, value: unknown): void {
   if (name === "style" && value && typeof value === "object") {
-    const style = element.ownerDocument.createElement("div").style;
+    const document = element.ownerDocument;
+    let style = styles.get(document);
+    if (!style) {
+      style = document.createElement("div").style;
+      styles.set(document, style);
+    } else style.cssText = "";
     for (const [key, entry] of Object.entries(value)) {
       if (entry == null) continue;
       const cssName = key.startsWith("--")
@@ -272,7 +292,10 @@ export function bindElement(element: Element, props: object): void {
       isSignal(value) ||
       (name === "style" && typeof value === "object")
     ) {
-      attributeInputs.push([name, value]);
+      attributeInputs.push([
+        name,
+        name === "style" && value && typeof value === "object" ? bindStyle(value) : value,
+      ]);
     }
   }
   const events = handlers ?? noEvents;

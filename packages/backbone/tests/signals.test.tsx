@@ -1,13 +1,5 @@
 import { describe, expect, expectTypeOf, test, vi } from "vitest";
-import {
-  batch,
-  computed,
-  Renderer,
-  signal,
-  ViewFrame,
-  useEffect,
-  Outlet,
-} from "@yukino.js/backbone";
+import { batch, computed, Renderer, signal, useEffect } from "@yukino.js/backbone";
 import type { Child } from "@yukino.js/backbone";
 import type { JSX } from "@yukino.js/backbone/jsx-runtime";
 
@@ -265,8 +257,9 @@ describe("signal bindings", () => {
     expectTypeOf<ReturnType<typeof signal<{ invalid: boolean }>>>().not.toExtend<Child>();
   });
 
-  test("mounts and releases outlets inside a reactive range", async () => {
-    const frame = new ViewFrame(document.createElement("main"));
+  test("mounts and releases components inside a reactive range", async () => {
+    const root = document.createElement("main");
+    const renderer = new Renderer(root);
     const show = signal(false);
     const render = vi.fn();
     const destroy = vi.fn();
@@ -276,29 +269,26 @@ describe("signal bindings", () => {
     }
     function ParentView() {
       render();
-      return (
-        <section>
-          {computed(() => show.value && <Outlet component={ChildView} props={{}} />)}
-        </section>
-      );
+      return <section>{computed(() => show.value && <ChildView />)}</section>;
     }
-    await frame.mount(ParentView, {});
-    expect(frame.children()).toHaveLength(0);
+    renderer.render(<ParentView />);
+    expect(root.querySelectorAll("p")).toHaveLength(0);
     show.value = true;
-    await frame.whenReady();
-    expect(frame.children()).toHaveLength(1);
-    expect(frame.element.textContent).toBe("child");
+    await renderer.whenReady();
+    expect(root.querySelectorAll("p")).toHaveLength(1);
+    expect(root.textContent).toBe("child");
     show.value = false;
-    expect(frame.children()).toHaveLength(0);
+    expect(root.querySelectorAll("p")).toHaveLength(0);
     expect(destroy).toHaveBeenCalledTimes(1);
     expect(render).toHaveBeenCalledTimes(1);
-    frame.destroy();
+    renderer.clear();
   });
 
   test("tracks reads in view rendering, coalesces writes, and recovers after an error", async () => {
     const failure = new Error("invalid signal value");
     const onError = vi.fn();
-    const frame = new ViewFrame(document.createElement("main"), { onError });
+    const root = document.createElement("main");
+    const renderer = new Renderer(root, { onError });
     const count = signal(0);
     const alternative = signal("alternative");
     const enabled = signal(true);
@@ -311,24 +301,24 @@ describe("signal bindings", () => {
       return <p>{value}</p>;
     }
 
-    await frame.mount(Control, {});
+    renderer.render(<Control />);
     count.value = 1;
     count.value = 2;
-    await frame.whenReady();
+    await renderer.whenReady();
     expect(renders).toHaveBeenCalledTimes(2);
-    expect(frame.element.textContent).toBe("2");
+    expect(root.textContent).toBe("2");
     count.value = -1;
-    await expect(frame.whenReady()).rejects.toBe(failure);
+    await expect(renderer.whenReady()).rejects.toBe(failure);
     expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
-    expect(frame.element.textContent).toBe("2");
+    expect(root.textContent).toBe("2");
 
     enabled.value = false;
-    await frame.whenReady();
+    await renderer.whenReady();
     count.value = 3;
-    await frame.whenReady();
+    await renderer.whenReady();
     expect(renders).toHaveBeenCalledTimes(4);
-    expect(frame.element.textContent).toBe("alternative");
-    frame.destroy();
+    expect(root.textContent).toBe("alternative");
+    renderer.clear();
     alternative.value = "after destruction";
     expect(renders).toHaveBeenCalledTimes(4);
   });
@@ -353,4 +343,29 @@ test("batches ten thousand writes to one named binding in a thousand-row tree", 
   expect(events).toEqual(["binding row-500"]);
   expect(root.children[500]?.textContent).toBe("10000");
   renderer.clear();
+});
+
+test("updates reactive style properties without a component render or a temporary element per write", () => {
+  const target = document.createElement("main");
+  const renderer = new Renderer(target);
+  const opacity = signal(1);
+  const color = signal("red");
+  const view = vi.fn(() => <div style={{ opacity, color, "--tone": color }} />);
+  renderer.render(view);
+  const style = target.querySelector("div")!.style;
+  const create = vi.spyOn(document, "createElement");
+  try {
+    color.value = "blue";
+    opacity.value = 0.5;
+    expect(style.opacity).toBe("0.5");
+    expect(style.color).toBe("blue");
+    expect(style.getPropertyValue("--tone")).toBe("blue");
+    expect(view).toHaveBeenCalledOnce();
+    expect(create).not.toHaveBeenCalled();
+    renderer.clear();
+    color.value = "black";
+    expect(style.color).toBe("blue");
+  } finally {
+    create.mockRestore();
+  }
 });

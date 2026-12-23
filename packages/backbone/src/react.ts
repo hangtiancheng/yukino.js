@@ -25,9 +25,18 @@ export default function backbone({
         config.server.hmr !== false;
     },
     transform(code, id, options) {
-      if (!enabled || options?.ssr || id.startsWith("\0") || !include.test(id) || exclude.test(id))
+      const file = id.split("?", 1)[0]!;
+      include.lastIndex = exclude.lastIndex = 0;
+      if (
+        !enabled ||
+        options?.ssr ||
+        id.startsWith("\0") ||
+        /[?&](?:raw|url|worker|sharedworker)\b/.test(id) ||
+        !include.test(file) ||
+        exclude.test(file)
+      )
         return;
-      const result = instrument(code, id, "import.meta.hot");
+      const result = instrument(code, file, "import.meta.hot");
       return {
         code: result.toString(),
         map: result.generateMap({ hires: true, source: id, includeContent: true }),

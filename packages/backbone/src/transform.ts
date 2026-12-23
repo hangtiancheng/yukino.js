@@ -13,6 +13,16 @@ export interface Options {
 }
 const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
+function unwrap(node: Node): Node {
+  while (
+    node.type === "TSAsExpression" ||
+    node.type === "TSSatisfiesExpression" ||
+    node.type === "TSNonNullExpression"
+  )
+    node = node.expression;
+  return node;
+}
+
 function signature(fn: Node) {
   const hooks: string[] = [];
   const names = new Map<Node, string>();
@@ -40,7 +50,7 @@ export function instrument(
     plugins: [
       "decorators-legacy",
       ...(/\.[cm]?tsx?$/.test(id) ? ["typescript" as const] : []),
-      ...(id.endsWith("x") ? ["jsx" as const] : []),
+      ...(!id.endsWith("ts") ? ["jsx" as const] : []),
     ],
   });
   const output = new MagicString(code);
@@ -57,7 +67,7 @@ export function instrument(
   };
   for (const statement of program.body) {
     if (statement.type === "ExportDefaultDeclaration") {
-      const value = statement.declaration;
+      const value = unwrap(statement.declaration);
       if (value.type === "Identifier") exports.push(value.name + ":default");
       else if (isFunction(value)) {
         const name =
@@ -79,9 +89,10 @@ export function instrument(
     if (node?.type === "FunctionDeclaration" && node.id) register(node.id.name, node);
     if (node?.type === "VariableDeclaration") {
       for (const { id, init } of node.declarations)
-        if (id.type === "Identifier" && init) register(id.name, init);
+        if (id.type === "Identifier" && init) register(id.name, unwrap(init));
     }
     if (!named) continue;
+    if (node?.type === "TSEnumDeclaration" || node?.type === "TSModuleDeclaration") safe = false;
     if (node && !node.type.startsWith("TS"))
       exports.push(...Object.keys(getOuterBindingIdentifiers(node)));
     for (const spec of statement.specifiers) {

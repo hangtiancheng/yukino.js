@@ -10,6 +10,8 @@ export default defineConfig({
     webpack: "src/webpack.ts",
     hmr: "src/hmr.ts",
     router: "src/router.tsx",
+    service: "src/service.ts",
+    swr: "src/swr.ts",
     store: "src/store.ts",
     "webpack-loader": "src/webpack-loader.ts",
     index: "src/index.ts",
@@ -18,6 +20,7 @@ export default defineConfig({
   external: [
     /^node:/,
     /^zustand\//,
+    "@tanstack/query-core",
     "@remix-run/router",
     "@babel/types",
     "@babel/parser",

@@ -9,6 +9,9 @@ import loader from "../src/webpack-loader.js";
 import { instrument } from "../src/transform.js";
 
 test.each([
+  "export const App = (() => <p />) satisfies Component",
+  "export const App = (() => <p />) as Component",
+  "export default (() => <p />) satisfies Component",
   "export default function App(){return null}",
   "export default function(){return null}",
   "export default (() => <p/>)",
@@ -53,6 +56,8 @@ test("configures Vite automatic JSX and limits refresh to dev clients", () => {
   resolved({ command: "serve", server: {} } as ResolvedConfig);
   expect(run("a.tsx")?.code).toContain("import.meta.hot.accept()");
   for (const id of ["node_modules/a.jsx", "a.css", "\0virtual.ts"]) expect(run(id)).toBeUndefined();
+  expect(run("a.tsx?t=23")?.code).toContain("import.meta.hot.accept()");
+  expect(run("a.tsx?raw")).toBeUndefined();
   expect(run("a.jsx", true)).toBeUndefined();
   resolved({ command: "build" } as ResolvedConfig);
   expect(run("a.tsx")).toBeUndefined();
@@ -87,4 +92,9 @@ test("installs webpack rules and compiles TypeScript and JSX with production ref
   const output = callback.mock.lastCall![1];
   expect(output).toContain("@yukino.js/backbone/jsx-runtime");
   expect(output).not.toContain("webpackHot");
+});
+
+test("propagates TypeScript runtime declarations alongside components", () => {
+  const code = "export enum Mode { A, B }; export function Page() {return null}";
+  expect(instrument(code, "page.ts", "import.meta.hot").toString()).not.toContain(".accept()");
 });

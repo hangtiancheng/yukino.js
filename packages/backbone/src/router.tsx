@@ -5,11 +5,15 @@ import {
   createRouter,
   matchRoutes,
   resolveTo,
+  UNSAFE_getResolveToMatches as getResolveToMatches,
   stripBasename,
   joinPaths,
   type Router,
   type RouterState,
   type AgnosticRouteObject,
+  type AgnosticIndexRouteObject,
+  type AgnosticNonIndexRouteObject,
+  type LazyRouteFunction,
   type AgnosticRouteMatch,
   type To,
   type RouterNavigateOptions,
@@ -50,7 +54,14 @@ interface Elements {
   errorElement?: Child;
   ErrorBoundary?: Component;
 }
-export type RouteObject = AgnosticRouteObject & Elements & { children?: RouteObject[] | undefined };
+type RouteFields = Elements & {
+  lazy?: LazyRouteFunction<AgnosticRouteObject & Elements>;
+};
+export type RouteObject = RouteFields &
+  (
+    | Omit<AgnosticIndexRouteObject, "lazy">
+    | (Omit<AgnosticNonIndexRouteObject, "lazy" | "children"> & { children?: RouteObject[] })
+  );
 type Options = BrowserHistoryOptions & { basename?: string };
 type MemoryOptions = MemoryHistoryOptions & Options;
 
@@ -96,12 +107,20 @@ function useRouting() {
 export function useRouter() {
   return useRouting().router;
 }
-function useSlice<T>(selector: (state: RouterState) => T) {
+function useSlice<T>(selector: (state: RouterState) => T, id?: string) {
   const { state } = useRouting();
-  return useComputed(() => selector(state.value), [state, selector]).value;
+  return useComputed(() => selector(state.value), [state, id]).value;
 }
 export function useLocation() {
-  return useSlice((state) => state.location);
+  const { basename } = useRouter();
+  const location = useSlice((state) => state.location);
+  return useMemo(
+    () => ({
+      ...location,
+      pathname: stripBasename(location.pathname, basename ?? "/") ?? location.pathname,
+    }),
+    [location, basename],
+  );
 }
 export function useNavigation() {
   return useSlice((state) => state.navigation);
@@ -118,15 +137,15 @@ function useRouteId() {
 }
 export function useLoaderData<T = unknown>() {
   const id = useRouteId();
-  return useSlice((state) => state.loaderData[id] as T);
+  return useSlice((state) => state.loaderData[id] as T, id);
 }
 export function useActionData<T = unknown>() {
   const id = useRouteId();
-  return useSlice((state) => state.actionData?.[id] as T | undefined);
+  return useSlice((state) => state.actionData?.[id] as T | undefined, id);
 }
 export function useRouteError() {
   const id = useRouteId();
-  return useSlice((state) => state.errors?.[id] as unknown);
+  return useSlice((state) => state.errors?.[id] as unknown, id);
 }
 export function Outlet() {
   return useContext(BranchContext)?.outlet;
@@ -134,18 +153,21 @@ export function Outlet() {
 function useResolve() {
   const { router } = useRouting();
   const paths = useContext(BranchContext)?.paths ?? [];
-  return (to: To) =>
+  return (to: To, relative?: "path" | "route") =>
     resolveTo(
       to,
       paths,
       stripBasename(router.state.location.pathname, router.basename ?? "/") ?? "/",
+      relative === "path",
     );
 }
 export function useNavigate() {
   const router = useRouter();
   const resolve = useResolve();
   return (to: To | number, options?: RouterNavigateOptions) =>
-    typeof to === "number" ? router.navigate(to) : router.navigate(resolve(to), options);
+    typeof to === "number"
+      ? router.navigate(to)
+      : router.navigate(resolve(to, options?.relative), options);
 }
 export function useSearchParams() {
   const { search } = useLocation();
@@ -156,24 +178,29 @@ export function useSearchParams() {
       navigate({ search: "?" + new URLSearchParams(params) }, options),
   ] as const;
 }
-type Destination = { to: To; replace?: boolean; state?: unknown };
-export function Navigate({ to, replace = false, state }: Destination) {
+type Destination = { to: To; replace?: boolean; state?: unknown; relative?: "route" | "path" };
+export function Navigate({ to, replace = false, state, relative = "route" }: Destination) {
   const navigate = useNavigate();
   useEffect(() => {
-    void navigate(to, { replace, state });
-  }, [to, replace, state]);
+    void navigate(to, { replace, state, relative });
+  }, [to, replace, state, relative]);
   return null;
 }
 export function Link({
   to,
   replace = false,
   state,
+  relative,
   onClick,
   ...rest
 }: Destination & Omit<IntrinsicElements["a"], "href">) {
   const router = useRouter();
   useLocation();
-  const path = useResolve()(to);
+  const resolve = useResolve();
+  if (typeof to === "string" && /^(?:https?:|mailto:|tel:|\/\/)/i.test(to)) {
+    return <a {...rest} href={to} onClick={onClick} />;
+  }
+  const path = resolve(to, relative);
   const href = router.createHref({
     ...router.state.location,
     ...path,
@@ -206,7 +233,6 @@ export function Link({
 
 function renderMatches(matches: AgnosticRouteMatch[], errors?: RouterState["errors"]): Child {
   let outlet: Child;
-  const paths = matches.map((match) => match.pathnameBase);
   for (let index = matches.length - 1; index >= 0; index--) {
     const match = matches[index]!;
     const { Component, element, ErrorBoundary, errorElement, id } = match.route as RouteObject;
@@ -227,7 +253,7 @@ function renderMatches(matches: AgnosticRouteMatch[], errors?: RouterState["erro
     outlet = (
       <BranchContext.Provider
         key={id ?? index}
-        value={{ match, outlet, paths: paths.slice(0, index + 1) }}
+        value={{ match, outlet, paths: getResolveToMatches(matches.slice(0, index + 1), true) }}
       >
         {content}
       </BranchContext.Provider>
@@ -249,14 +275,12 @@ export function RouterProvider({ router, fallbackElement, children }: RouterProv
     }),
     [router],
   );
-  if (children != null)
-    return <RoutingContext.Provider value={routing}>{children}</RoutingContext.Provider>;
-  const state = routing.state.value;
-  return (
-    <RoutingContext.Provider value={routing}>
-      {state.initialized ? renderMatches(state.matches, state.errors) : fallbackElement}
-    </RoutingContext.Provider>
+  const state = children == null ? routing.state.value : undefined;
+  const content = useMemo(
+    () => (state?.initialized ? renderMatches(state.matches, state.errors) : fallbackElement),
+    [state?.initialized, state?.matches, state?.errors, fallbackElement],
   );
+  return <RoutingContext.Provider value={routing}>{children ?? content}</RoutingContext.Provider>;
 }
 
 function declarative<Options extends MemoryOptions>(
@@ -272,8 +296,7 @@ export const BrowserRouter = declarative<Options>(createBrowserRouter);
 export const HashRouter = declarative<Options>(createHashRouter);
 export const MemoryRouter = declarative(createMemoryRouter);
 
-type RouteProps = Elements &
-  Pick<RouteObject, "path" | "caseSensitive" | "id" | "index"> & { children?: Child };
+type RouteProps = Omit<RouteObject, "children"> & { children?: Child };
 export function Route(_props: RouteProps): never {
   throw new Error("Route belongs inside Routes");
 }
@@ -301,8 +324,7 @@ export function createRoutesFromElements(children: Child): RouteObject[] {
   return routes;
 }
 export function Routes({ children }: { children?: Child }) {
-  const { basename } = useRouter();
-  return renderMatches(
-    matchRoutes(createRoutesFromElements(children), useLocation(), basename) ?? [],
-  );
+  const routes = useComputed(() => createRoutesFromElements(children), [children]).value;
+  const { pathname } = useLocation();
+  return useMemo(() => renderMatches(matchRoutes(routes, pathname) ?? []), [routes, pathname]);
 }

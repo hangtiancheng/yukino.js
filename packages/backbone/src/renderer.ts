@@ -2,7 +2,6 @@ import { createInstance } from "./component.js";
 import { sameComponent } from "./hmr.js";
 import { Scheduler } from "./scheduler.js";
 import type { Scope } from "./hooks.js";
-import type { ViewFrame } from "./view-frame.js";
 import { childNodes, getKey, getRegion, isJSXText, type Region } from "./dom-nodes.js";
 import {
   hasBindings,
@@ -18,18 +17,6 @@ import type { Child, Key } from "./jsx-types.js";
 import { runAll } from "./lifecycle.js";
 import { SignalSubscription } from "./reactivity.js";
 
-interface Outlet {
-  readonly owner: object;
-  update(element: Element): void;
-  remove(element: Element): void;
-}
-
-const outlets = new WeakMap<Element, Outlet>();
-
-export function setOutlet(element: Element, outlet: Outlet): void {
-  outlets.set(element, outlet);
-}
-
 function isElement(node: Node): node is Element {
   return node.nodeType === 1;
 }
@@ -42,8 +29,7 @@ function canReuse(current: Node, next: Node): boolean {
       isJSXElement(next) &&
       current.localName === next.localName &&
       current.namespaceURI === next.namespaceURI &&
-      current.getAttribute("is") === next.getAttribute("is") &&
-      outlets.get(current)?.owner === outlets.get(next)?.owner
+      current.getAttribute("is") === next.getAttribute("is")
     );
   }
   if (isJSXText(current) && isJSXText(next)) return true;
@@ -76,12 +62,6 @@ function patchAttributes(current: Element, next: Element): void {
 function patchNode(current: Node, next: Node): void {
   if (current === next) return;
   if (isElement(current) && isElement(next)) {
-    const outlet = outlets.get(next);
-    if (outlet) {
-      // The child frame owns the host ID, attributes and subtree.
-      outlets.set(current, outlet);
-      return;
-    }
     patchAttributes(current, next);
     patchChildren(current, siblings(next.firstChild));
     patchBindings(current, next);
@@ -127,13 +107,19 @@ function patchChildren(parent: Element, desired: readonly Node[], region?: Regio
     }
     return;
   }
-  if (existing.length === 1 && desired.length === 1) {
-    const current = existing[0];
-    const next = desired[0];
-    if (current && next && getKey(current) === getKey(next) && canReuse(current, next)) {
-      patchNode(current, next);
-      return;
-    }
+  // No matching tables, move operations or patch tuples for stable sibling lists.
+  if (
+    existing.length === desired.length &&
+    desired.every((next, i) => {
+      const current = existing[i]!;
+      return (
+        current === next ||
+        (next.parentNode !== parent && getKey(current) === getKey(next) && canReuse(current, next))
+      );
+    })
+  ) {
+    for (let i = 0; i < desired.length; i++) patchNode(existing[i]!, desired[i]!);
+    return;
   }
   const remaining = new Set<Node>(existing);
   // Reserve nodes explicitly supplied by the caller before matching by position.
@@ -197,37 +183,37 @@ function validateChildren(children: readonly Node[]): void {
       if (seen.has(key)) throw new Error(`Duplicate JSX key "${key}"`);
       seen.add(key);
     }
-    if (isElement(child) && child.firstChild && !outlets.has(child))
-      validateChildren(siblings(child.firstChild));
+    if (isElement(child) && child.firstChild) validateChildren(siblings(child.firstChild));
   }
 }
 
-type Mounts = Map<Element | Region, Outlet | undefined>;
+type Mounts = Set<Element | Region>;
+// Shared until the scope has something to attach.
+const emptyMounts: ReadonlySet<Element | Region> = new Set();
 
-function collectMounts(children: readonly Node[], mounts: Mounts): void {
-  for (const child of children) {
+function collectMounts(first: Node | null, mounts: Mounts, end?: Node): void {
+  for (let child = first; child && child !== end; child = endOf(child).nextSibling) {
     const region = getRegion(child);
     if (region) {
-      mounts.set(region, undefined);
+      mounts.add(region);
     } else if (isElement(child)) {
-      const outlet = outlets.get(child);
-      if (outlet || hasBindings(child)) mounts.set(child, outlet);
-      if (!outlet && child.firstChild) collectMounts(siblings(child.firstChild), mounts);
+      if (hasBindings(child)) mounts.add(child);
+      if (child.firstChild) collectMounts(child.firstChild, mounts);
     }
   }
 }
 
 class RenderScope {
   context: Scope | undefined;
-  #mounted: Mounts = new Map();
-  readonly #regions = new Map<
+  #mounted = emptyMounts;
+  #regions?: Map<
     Region,
     {
       scope: RenderScope;
       instance?: ReturnType<typeof createInstance>;
       subscription: SignalSubscription<Child> | undefined;
     }
-  >();
+  >;
   #version = 0;
 
   constructor(
@@ -263,15 +249,13 @@ class RenderScope {
     }
     validateChildren(desired);
     patchChildren(parent, desired, region);
-    this.#updateEffects(
-      siblings(region ? region.start.nextSibling : parent.firstChild, region?.end),
-    );
+    this.#updateEffects(region ? region.start.nextSibling : parent.firstChild, region?.end);
     if (region) syncSelectValue(parent);
   }
 
   clear(): void {
     if ("nodeType" in this.root) this.root.replaceChildren();
-    this.#updateEffects([]);
+    this.#updateEffects(null);
   }
 
   #parent(): Element | null {
@@ -280,18 +264,23 @@ class RenderScope {
     return this.root.end.parentElement === parent ? parent : null;
   }
 
-  #updateEffects(children: readonly Node[]): void {
+  #updateEffects(first: Node | null, end?: Node): void {
     const version = ++this.#version;
     const previous = this.#mounted;
-    const current: Mounts = new Map();
-    collectMounts(children, current);
-    this.#mounted = current;
+    if (
+      !previous.size &&
+      (!first || first === end || (first.nodeType === 3 && first.nextSibling === (end ?? null)))
+    )
+      return;
+    const current: Mounts = new Set();
+    collectMounts(first, current, end);
+    if (!current.size && !previous.size) return;
+    this.#mounted = current.size ? current : emptyMounts;
 
     const disconnect = function* (scope: RenderScope): IterableIterator<() => void> {
-      for (const [target, outlet] of [...previous].reverse()) {
+      for (const target of [...previous].reverse()) {
         if (scope.#mounted.has(target)) continue;
         if ("nodeType" in target) {
-          if (outlet) yield () => outlet.remove(target);
           yield () => updateElementSignals(target, false);
           yield () => updateRef(target);
         } else {
@@ -301,15 +290,12 @@ class RenderScope {
     };
 
     const connect = function* (scope: RenderScope): IterableIterator<() => void> {
-      for (const [target, outlet] of current) {
+      for (const target of current) {
         if (scope.#version !== version) break;
         if ("nodeType" in target) {
           yield () => updateElementSignals(target, true);
           if (scope.#version !== version) break;
           yield () => updateRef(target, () => scope.#version === version);
-          if (outlet && previous.get(target) !== outlet && scope.#version === version) {
-            yield () => outlet.update(target);
-          }
         } else {
           yield () => scope.#connectRegion(target);
         }
@@ -320,10 +306,10 @@ class RenderScope {
   }
 
   #connectRegion(region: Region): void {
-    let mounted = this.#regions.get(region);
+    let mounted = this.#regions?.get(region);
     if (!mounted) {
       mounted = { scope: new RenderScope(region, this.scheduler), subscription: undefined };
-      this.#regions.set(region, mounted);
+      (this.#regions ??= new Map()).set(region, mounted);
     }
     const { scope } = mounted;
     const source = region.source;
@@ -355,12 +341,12 @@ class RenderScope {
   }
 
   #disconnectRegion(region: Region): void {
-    const mounted = this.#regions.get(region);
+    const mounted = this.#regions?.get(region);
     if (!mounted) return;
-    this.#regions.delete(region);
+    this.#regions!.delete(region);
     runAll([
       () => mounted.subscription?.stop(),
-      () => mounted.scope.#updateEffects([]),
+      () => mounted.scope.#updateEffects(null),
       () => mounted.instance?.dispose(),
     ]);
   }
@@ -373,9 +359,9 @@ export class Renderer {
 
   constructor(
     private readonly root: Element,
-    frame?: ViewFrame,
+    { onError }: { onError?: (error: unknown) => void } = {},
   ) {
-    this.#scheduler = new Scheduler(frame);
+    this.#scheduler = new Scheduler(onError);
     this.#scope = new RenderScope(root, this.#scheduler);
   }
 

@@ -69,3 +69,28 @@ test("shares and releases vanilla subscriptions, including middleware stores", a
   expect(document.body.textContent).toBe("3");
   renderer.clear();
 });
+
+test("uses Object.is for NaN and signed zero, including across batched writes", async () => {
+  const useValue = create(() => ({ value: NaN, other: 0 }));
+  const root = document.createElement("div");
+  const renderer = new Renderer(root);
+  const log = vi.fn();
+  function Result() {
+    const value = useValue((s) => s.value);
+    log(value);
+    return String(1 / value);
+  }
+  renderer.render(<Result />);
+  useValue.setState({ other: 1 });
+  await renderer.whenReady();
+  expect(log).toHaveBeenCalledOnce();
+  useValue.setState({ value: 0 });
+  await renderer.whenReady();
+  expect(root.textContent).toBe("Infinity");
+  useValue.setState({ value: -0 });
+  useValue.setState({ other: 2 });
+  await renderer.whenReady();
+  expect(root.textContent).toBe("-Infinity");
+  expect(log).toHaveBeenCalledTimes(3);
+  renderer.clear();
+});

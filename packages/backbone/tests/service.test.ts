@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
-import { ServiceQueue, ServiceClient } from "@yukino.js/backbone";
-import type { ServiceRequest } from "@yukino.js/backbone";
+import { ServiceQueue, ServiceClient } from "@yukino.js/backbone/service";
+import type { ServiceRequest } from "@yukino.js/backbone/service";
 
 describe("service metadata", () => {
   test("merges metadata into requests, runs hooks in order, and emits the request lifecycle", async () => {

@@ -6,11 +6,11 @@ import {
   type Signal,
   type ReadonlySignal,
 } from "@preact/signals-core";
+import { externalSignal } from "./external.js";
 import { computed } from "./document.js";
 import { runAll } from "./lifecycle.js";
 import type { Child, Component } from "./jsx-types.js";
 import type { Scheduler } from "./scheduler.js";
-import type { ViewFrame } from "./view-frame.js";
 
 type Deps = readonly unknown[];
 type Cleanup = () => void;
@@ -24,6 +24,7 @@ interface Slot {
 export interface Scope {
   readonly depth: number;
   parent?: Scope | undefined;
+  profile?: Profile | undefined;
   values?: Map<object, Signal<unknown>>;
 }
 interface Hooks extends Scope {
@@ -44,6 +45,7 @@ export function createHooks(scheduler: Scheduler, parent?: Scope): Hooks {
     scheduler,
     depth: (parent?.depth ?? -1) + 1,
     parent,
+    profile: parent?.profile,
     slots: [],
     cursor: 0,
     pending: [],
@@ -183,7 +185,10 @@ export function useTask(start: (signal: AbortSignal) => PromiseLike<void>, deps:
     scheduler.tasks.add(task);
     void task.then(
       () => scheduler.tasks.delete(task),
-      scheduler.frame?.reportError ?? console.error,
+      (error) => {
+        scheduler.tasks.delete(task);
+        scheduler.onError(error);
+      },
     );
     return () => {
       cancel.resolve();
@@ -193,28 +198,44 @@ export function useTask(start: (signal: AbortSignal) => PromiseLike<void>, deps:
   }, deps);
 }
 
-export function useFrame<Data extends object = Record<never, never>>(): ViewFrame<Data> {
-  const frame = owner().scheduler.frame;
-  if (!frame) throw new Error("This component requires a ViewFrame");
-  return frame as unknown as ViewFrame<Data>;
+let nextId = 0;
+export function useId(): string {
+  return (slot("id").value ??= "bb-" + nextId++) as string;
 }
 
-export function useConfirmNavigation(message: string, shouldConfirm: () => boolean): void {
-  const { router, element } = useFrame();
-  const window = element.ownerDocument.defaultView;
-  useEffect(() => {
-    if (!router || !window) return;
-    const off = router.on("beforeNavigate", (navigation) => {
-      if (shouldConfirm() && !window.confirm(message)) navigation.cancel();
-    });
-    const unload = router.on("beforeUnload", (event) => {
-      if (shouldConfirm()) event.preventDefault();
-    });
-    return () => {
-      off();
-      unload();
-    };
-  }, [router, window, message, shouldConfirm]);
+export function useSyncExternalStore<T>(
+  subscribe: (notify: () => void) => Cleanup,
+  getSnapshot: () => T,
+): T {
+  return useMemo(
+    () => externalSignal(getSnapshot, (update) => subscribe(() => update(getSnapshot()))),
+    [subscribe, getSnapshot],
+  ).value;
+}
+
+export interface ProfilerProps {
+  id: string;
+  children?: Child;
+  onRender: (
+    id: string,
+    phase: "mount" | "update",
+    duration: number,
+    startTime: number,
+    component: string,
+  ) => void;
+}
+
+interface Profile {
+  parent: Profile | undefined;
+  props: ProfilerProps;
+}
+
+export function Profiler(props: ProfilerProps): Child {
+  const hooks = owner();
+  const profile = useRef({ parent: hooks.parent?.profile, props });
+  profile.current.props = props;
+  hooks.profile = profile.current;
+  return props.children;
 }
 
 export interface Context<T> {

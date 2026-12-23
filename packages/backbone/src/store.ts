@@ -28,7 +28,8 @@ function select<T, U>(
   return computed(() => {
     const next = selector(state.value);
     if (!previous || !equal(previous.value, next)) previous = { value: next };
-    return previous.value;
+    // Core signals use !==. Preserve the selector comparator for NaN and signed zero.
+    return previous;
   });
 }
 
@@ -46,7 +47,7 @@ export function useStore<T, U>(
       sources.set(store, state);
     }
     return select(state as ReadonlySignal<T>, selector, equal);
-  }, [store, selector, equal]).value;
+  }, [store, selector, equal]).value.value;
 }
 
 type Middleware = [StoreMutatorIdentifier, unknown][];
@@ -74,7 +75,10 @@ export function create<T>(initializer?: StateCreator<T>) {
   const bound = <U>(selector: Selector<T, U | T> = identity, equal?: Equal<U | T>) =>
     useStore(store, selector, equal);
   const api = Object.assign(bound, store, {
-    select: <U>(selector: Selector<T, U>, equal?: Equal<U>) => select(state, selector, equal),
+    select: <U>(selector: Selector<T, U>, equal?: Equal<U>) => {
+      const selection = select(state, selector, equal);
+      return computed(() => selection.value.value);
+    },
   });
   sources.set(api, state);
   return api;

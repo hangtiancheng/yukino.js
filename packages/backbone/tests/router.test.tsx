@@ -229,3 +229,86 @@ test("validates route declarations and missing providers", () => {
   renderer.render(<Outlet />);
   renderer.clear();
 });
+
+test("resolves basenames, pathless layouts, splats, path-relative links and external URLs", async () => {
+  const { root, renderer } = setup();
+  function File() {
+    const location = useLocation();
+    return (
+      <section>
+        {location.pathname}
+        <Link to=".">here</Link>
+        <Link to="..">parent</Link>
+        <Link to=".." relative="path">
+          up
+        </Link>
+        <Link to="https://example.com/page">external</Link>
+      </section>
+    );
+  }
+  renderer.render(
+    <MemoryRouter basename="/app" initialEntries={["/app/docs/files/a/b"]}>
+      <Routes>
+        <Route path="docs" element={<Outlet />}>
+          <Route element={<Outlet />}>
+            <Route path="files/*" Component={File} />
+          </Route>
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(root.textContent).toContain("/docs/files/a/b");
+  const links = root.querySelectorAll("a");
+  expect(Array.from(links, (a) => a.getAttribute("href"))).toEqual([
+    "/app/docs/files/a/b",
+    "/app/docs",
+    "/app/docs/files/a",
+    "https://example.com/page",
+  ]);
+  links[2]!.click();
+  await renderer.whenReady();
+  expect(links[0]!.getAttribute("href")).toBe("/app/docs/files/a");
+  renderer.clear();
+});
+
+test("builds lazy data routes from elements and handles errors without an explicit boundary", async () => {
+  const { root, renderer } = setup();
+  const router = createMemoryRouter(
+    createRoutesFromElements(
+      <>
+        <Route path="/" loader={() => "index"} Component={() => useLoaderData<string>()} />
+        <Route path="/lazy" lazy={async () => ({ Component: () => "lazy" })} />
+        <Route
+          path="/bad"
+          loader={() => {
+            throw new Error("oops");
+          }}
+        />
+      </>,
+    ),
+  );
+  renderer.render(<RouterProvider router={router} />);
+  await vi.waitFor(() => expect(root.textContent).toBe("index"));
+  await router.navigate("/lazy");
+  await renderer.whenReady();
+  expect(root.textContent).toBe("lazy");
+  await router.navigate("/bad");
+  await renderer.whenReady();
+  expect(root.textContent).toContain("oops");
+  renderer.clear();
+  router.dispose();
+});
+
+test("reports data hook misuse and missing matches", () => {
+  const { renderer, root } = setup();
+  renderer.render(
+    <MemoryRouter>
+      <Routes>
+        <Route path="/missing" />
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(root.textContent).toBe("");
+  expect(() => renderer.render(() => useLoaderData<string>())).toThrow("data route");
+  renderer.clear();
+});

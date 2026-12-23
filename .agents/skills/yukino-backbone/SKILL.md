@@ -3,7 +3,7 @@ name: yukino-backbone
 description: >-
   Use when building, debugging, or reviewing code with @yukino.js/backbone,
   including migration from mx.js to DOM JSX, function components, hooks,
-  Preact Signals, routing, Zustand stores, HMR and cached service requests.
+  Preact Signals, routing, Zustand stores, HMR, SWR and cached service requests.
 ---
 
 # @yukino.js/backbone
@@ -13,8 +13,7 @@ uses `@preact/signals-core` for reactivity. Import framework APIs from the
 package root. The automatic JSX transform uses the `jsx-runtime` and
 `jsx-dev-runtime` subpaths. When migrating from mx.js, express templates in TSX,
 use native JSX event handlers, and import styles through the application's
-bundler. Use `ViewFrame` for application ownership and typed `ServiceResponse` values
-for request data.
+bundler. Use a `Renderer` per root and call `renderer.clear()` on teardown.
 
 Configure TypeScript to emit automatic JSX for this package.
 
@@ -34,26 +33,19 @@ dependency declaration checks enabled.
 Use `new Renderer(element).render(<App />)` for function components. Import
 `RouterProvider` and router factories or declarative routes from
 `@yukino.js/backbone/router`. Use `@yukino.js/backbone/store` for standalone
-or bound Zustand stores. For an integrated hash route table use `boot`.
+or bound Zustand stores. Import `useSWR` from `@yukino.js/backbone/swr` for shared queries.
+Import `ServiceClient` and `ServiceQueue` from `@yukino.js/backbone/service` for registered requests.
 
 ```tsx
-import { boot } from "@yukino.js/backbone";
+import { Renderer } from "@yukino.js/backbone";
+import { createHashRouter, RouterProvider } from "@yukino.js/backbone/router";
 
-const app = boot({
-  root: "app",
-  routes: {
-    "/": { render: () => <main>Home</main> },
-    "/notes": {
-      render: (location) => <main>{location.get("filter", "all")}</main>,
-    },
-  },
-});
-await app.whenReady();
-app.router.navigate("/notes", { params: { filter: "open" } });
+const router = createHashRouter([{path: "/", Component: () => <main>Home</main>}]);
+const renderer = new Renderer(document.getElementById("app")!);
+renderer.render(<RouterProvider router={router} />);
 ```
 
-Use `app.destroy()`, `frame.destroy()`, or `renderer.clear()` when the
-corresponding owner is torn down.
+Call `renderer.clear()` and `router.dispose()` at teardown.
 
 ## References
 

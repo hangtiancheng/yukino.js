@@ -261,11 +261,14 @@ importers:
         specifier: ^7.29.20
         version: 7.29.20
       '@preact/signals-core':
-        specifier: ^1.15.0
+        specifier: 1.15.0
         version: 1.15.0
       '@remix-run/router':
         specifier: ^1.23.4
         version: 1.23.4
+      '@tanstack/query-core':
+        specifier: ^5.108.9
+        version: 5.108.9
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -2699,6 +2702,9 @@ packages:
     resolution: {integrity: sha512-BCNiY0a1ZjdOHVqw7kyb7U72BwfMF3dfUuN+tQsLWky/J5JOI/r7abibglXfygrZhVO/3u3V+E25kkKTeMkXaQ==}
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
+
+  '@tanstack/query-core@5.108.9':
+    resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -7068,6 +7074,8 @@ snapshots:
       '@tailwindcss/oxide': 4.3.5
       tailwindcss: 4.3.5
       vite: 8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)
+
+  '@tanstack/query-core@5.108.9': {}
 
   '@testing-library/dom@10.4.2':
     dependencies:

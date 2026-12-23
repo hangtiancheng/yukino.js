@@ -33,10 +33,10 @@ function mountCounter(root: Element): () => void {
 ## DOM identity and bindings
 
 - Use stable `string` or `number` keys for reordered siblings. Duplicate keys and repeated references to the same sibling node throw. Keyed components can return multiple nodes. Equal props skip component evaluation. The package exports `createElement` for transforms that emit it when a key follows a prop spread.
-- Unkeyed children reconcile by position. JSX-created elements can be reused when tag, namespace, custom-element `is` value, and outlet ownership match. Supply existing DOM nodes in the correct namespace to retain their identity.
+- Unkeyed children reconcile by position. JSX-created elements can be reused when tag, namespace, and custom-element `is` value match. Supply existing DOM nodes in the correct namespace to retain their identity.
 - Use a Preact ref object or callback. A callback receives the mounted element and can return a cleanup function. Otherwise it receives `null` on removal or replacement. Prefer stable callbacks when the ref installation owns a resource. The renderer disposes removed signal subscriptions and refs.
 - `onClick`, `onDoubleClick`, and `onClickCapture` bind native events in the expected phase. `on:click` uses an explicit event name. `onGotPointerCapture` and `onLostPointerCapture` name native events themselves.
-- `style` accepts CSS text, a Preact CSS properties object, or a signal of either form. Include units in strings such as `"12px"`. Numeric values are serialized verbatim. Text children are rendered as text nodes. JSX supports DOM nodes, fragments, arrays, signals and scalar children, with nullish values and booleans treated as empty children.
+- `style` accepts CSS text, a Preact CSS properties object, or a signal of either form. Include units in strings such as `"12px"`. Numeric values are serialized verbatim. Individual CSS values can be signals. Text children are rendered as text nodes. JSX supports DOM nodes, fragments, arrays, signals and scalar children, with nullish values and booleans treated as empty children.
 
 ## Attributes and forms
 
@@ -57,7 +57,7 @@ forms, inspect live properties and serialized attributes separately.
 
 ## Profiling and module refresh
 
-Use `observePerformance(listener)` to sample render, commit, effect, dispose and
+Use `<Profiler id="cart" onRender={report}>` for per-component render times inside a subtree. Use `observePerformance(listener)` to sample render, commit, effect, dispose and
 binding times. Call the returned function to unsubscribe. Signal names appear
 in binding events. Keep profiling callbacks free of state writes.
 
