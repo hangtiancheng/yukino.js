@@ -1,12 +1,12 @@
 import MyPromise from "./my-promise.js";
 
 const adapter = {
-  resolved: (value) => MyPromise.resolve(value),
-  rejected: (reason) => MyPromise.reject(reason),
+  resolved: (value: unknown) => MyPromise.resolve(value),
+  rejected: (reason: unknown) => MyPromise.reject(reason),
   deferred: () => {
-    let resolve;
-    let reject;
-    const promise = new MyPromise((res, rej) => {
+    let resolve: ((value: unknown) => void) | undefined;
+    let reject: ((reason?: unknown) => void) | undefined;
+    const promise = new MyPromise<unknown>((res, rej) => {
       resolve = res;
       reject = rej;
     });

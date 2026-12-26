@@ -107,7 +107,7 @@ counter. `freeze: false` disables the debugger probe and guard escalation.
 
 The probe uses `Function("debugger")` with a literal debugger fallback.
 Preserve `terser({ compress: { drop_debugger: false } })` in
-`rollup.config.js`. Detachment removes resize listeners and clears both loops.
+`rollup.config.ts`. Detachment removes resize listeners and clears both loops.
 
 ## Verification and packaged skill
 

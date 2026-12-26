@@ -72,5 +72,5 @@ hooks/
 │   ├── use-url-state/     # useUrlState
 │   └── utils/             # depsAreSame, isDev helpers
 ├── index.html             # Vite dev playground (with Storybook)
-└── rollup.config.mjs      # dual ESM/CJS build
+└── rollup.config.ts       # dual ESM/CJS build
 ```

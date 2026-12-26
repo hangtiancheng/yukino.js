@@ -21,7 +21,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "rollup -c rollup.config.mjs",
+    "build": "rollup -c rollup.config.ts",
     "build:vite": "vite build",
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006",

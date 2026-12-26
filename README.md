@@ -20,31 +20,29 @@ Some packages also ship **agent skills** (`.agents/skills/`), machine-readable r
 
 ## Packages
 
-| Package                                                      | Description                                                                                                                                                                                                                    | Runtime              |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
-| [`@yukino.js/cache`](./packages/cache)                       | Distributed read-through cache — a TypeScript port of [groupcache](https://github.com/golang/groupcache) with gRPC peer fan-out, etcd discovery, consistent hashing, single-flight deduplication, and a sharded two-level LRU. | Node.js ≥ 20 · ESM   |
-| [`@yukino.js/anti-copy`](./packages/anti-copy)               | Framework-agnostic copy-protection SDK for browsers — clipboard interception, shortcut blocking, print hiding, DevTools detection & countermeasures, region exemptions. Integrations for React, Vue, and VitePress.            | Browser              |
-| [`@yukino.js/bloom-filter`](./packages/bloom-filter)         | Standard Bloom filter with xxHash32 — configurable bit-array size, hash count, seed, and false-positive rate.                                                                                                                  | Node.js · ESM        |
-| [`@yukino.js/skiplist`](./packages/skiplist)                 | Redis-style skiplist (sorted set) — score/member ordering, span-based rank queries, score ranges, and reverse iteration.                                                                                                       | Node.js · ESM        |
-| [`@yukino.js/redis-lock`](./packages/redis-lock)             | Redis-based distributed lock with Lua-scripted atomic acquire/release and owner verification.                                                                                                                                  | Node.js · ESM        |
-| [`@yukino.js/hooks`](./packages/hooks)                       | React hooks — `useCreation`, `useLatest`, `useMemoizedFn`, `useRequest`, `useUpdate`, `useUrlState`.                                                                                                                           | Browser · React ≥ 18 |
-| [`@yukino.js/promises-a-plus`](./packages/promises-a-plus)   | Promises/A+ spec implementation, validated against the official `promises-aplus-tests` suite.                                                                                                                                  | Node.js ≥ 22         |
-| [`@yukino.js/create-servers`](./packages/create-servers)     | Shared HTTP, HTTPS and HTTP/2 listener factory.                                                                                                                                                                                | Node.js ≥ 24 · ESM   |
-| [`@yukino.js/http-proxy`](./packages/http-proxy)             | Streaming HTTP(S) and WebSocket reverse proxy.                                                                                                                                                                                 | Node.js ≥ 24 · ESM   |
-| [`@yukino.js/http-server`](./packages/http-server)           | Static file server and CLI with caching, ranges, TLS and proxying.                                                                                                                                                             | Node.js ≥ 24 · ESM   |
-| [`@yukino.js/port-finder`](./packages/port-finder)           | Available TCP ports and unused Unix socket paths.                                                                                                                                                                              | Node.js ≥ 24 · ESM   |
-| [`@yukino.js/registry-mock`](./packages/registry-mock)       | Caching mock npm registry and publish attachment server.                                                                                                                                                                       | Node.js ≥ 24 · ESM   |
-
-The HTTP package family uses TypeScript, Rolldown, Vitest, ESLint and Prettier. Build all five with `pnpm http:build`, then run `pnpm http:test`, `pnpm http:typecheck`, `pnpm http:lint` and `pnpm http:format:check`.
+| Package                                                    | Description                                                                                                                                                                                                                    | Runtime              |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| [`@yukino.js/anti-copy`](./packages/anti-copy)             | Framework-agnostic copy-protection SDK for browsers — clipboard interception, shortcut blocking, print hiding, DevTools detection & countermeasures, region exemptions. Integrations for React, Vue, and VitePress.            | Browser              |
+| [`@yukino.js/backbone`](./packages/backbone)               | Reactive DOM JSX framework — function components and hooks powered by Preact Signals, plus routing, Zustand stores, HMR, and SWR-style data fetching.                                                                          | Browser · ESM        |
+| [`@yukino.js/bloom-filter`](./packages/bloom-filter)       | Standard Bloom filter with xxHash32 — configurable bit-array size, hash count, seed, and false-positive rate.                                                                                                                  | Node.js · ESM        |
+| [`@yukino.js/cache`](./packages/cache)                     | Distributed read-through cache — a TypeScript port of [groupcache](https://github.com/golang/groupcache) with gRPC peer fan-out, etcd discovery, consistent hashing, single-flight deduplication, and a sharded two-level LRU. | Node.js ≥ 20 · ESM   |
+| [`@yukino.js/promises-a-plus`](./packages/promises-a-plus) | Promises/A+ spec implementation, validated against the official `promises-aplus-tests` suite.                                                                                                                                  | Node.js ≥ 22         |
+| [`@yukino.js/redis-lock`](./packages/redis-lock)           | Redis-based distributed lock with Lua-scripted atomic acquire/release and owner verification.                                                                                                                                  | Node.js · ESM        |
+| [`@yukino.js/hooks`](./packages/hooks)                     | React hooks — `useCreation`, `useLatest`, `useMemoizedFn`, `useRequest`, `useUpdate`, `useUrlState`.                                                                                                                           | Browser · React ≥ 18 |
+| [`@yukino.js/icon`](./packages/icon)                       | Yukino SVG icons for React, Preact, Vue 3, Lit, vanilla JavaScript, and Node.js — built-in icons, custom SVG components, and static exports.                                                                                   | Browser · Node.js    |
+| [`@yukino.js/lit-jsx`](./packages/lit-jsx)                 | JSX runtime for Lit 3 — automatic JSX transform to Lit templates, DOM prop handling, custom elements, registry overrides, and SVG helpers.                                                                                     | Browser · Lit 3      |
+| [`@yukino.js/skiplist`](./packages/skiplist)               | Redis-style skiplist (sorted set) — score/member ordering, span-based rank queries, score ranges, and reverse iteration.                                                                                                       | Node.js · ESM        |
 
 ## Agent Skills
 
-Two packages ship skills for AI coding assistants:
+Four packages ship skills for AI coding assistants:
 
-| Skill                                                   | Package                                                                                                      |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| [`yukino-cache`](./.agents/skills/yukino-cache)         | `@yukino.js/cache` — architecture, public API surface, read/write paths, consistency model, etcd key layout. |
-| [`yukino-anti-copy`](./.agents/skills/yukino-anti-copy) | `@yukino.js/anti-copy` — feature dimensions, options schema, integration patterns, violation types.          |
+| Skill                                                   | Package                                                                                                                             |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| [`yukino-cache`](./.agents/skills/yukino-cache)         | `@yukino.js/cache` — architecture, public API surface, read/write paths, consistency model, etcd key layout.                        |
+| [`yukino-anti-copy`](./.agents/skills/yukino-anti-copy) | `@yukino.js/anti-copy` — feature dimensions, options schema, integration patterns, violation types.                                 |
+| [`yukino-backbone`](./.agents/skills/yukino-backbone)   | `@yukino.js/backbone` — DOM JSX rendering, function components, hooks, Preact Signals, routing, stores, HMR, and SWR data fetching. |
+| [`yukino-lit-jsx`](./.agents/skills/yukino-lit-jsx)     | `@yukino.js/lit-jsx` — Lit JSX runtime and types, DOM prop handling, custom elements, registry overrides, router, and SVG helpers.  |
 
 Add skills to your agent environment:
 
@@ -79,12 +77,15 @@ Each package is self-contained — build with its own toolchain (Rollup, tsc, or
 yukino.js/
 ├── packages/
 │   ├── anti-copy/          # Browser copy-protection SDK
+│   ├── backbone/           # Reactive DOM JSX framework (Preact Signals)
 │   ├── bloom-filter/       # Bloom filter (xxHash32)
 │   ├── cache/              # Distributed cache (groupcache port)
 │   ├── redis-lock/         # Redis distributed lock
 │   ├── hooks/              # React hooks
+│   ├── icon/               # Yukino SVG icons (multi-framework)
+│   ├── lit-jsx/            # JSX runtime for Lit
 │   ├── promises-a-plus/    # Promises/A+ implementation
-│   └── skiplist/          # Redis-style skiplist
+│   └── skiplist/           # Redis-style skiplist
 ├── .agents/skills/         # Agent skill definitions
 ├── public/                 # Logo assets
 └── pnpm-workspace.yaml

@@ -1,6 +1,4 @@
-// @ts-check
-
-const promise = new Promise((resolve) => {
+const promise = new Promise<string>((resolve) => {
   console.log("promise is pending");
   setTimeout(() => {
     resolve("promise is fulfilled");

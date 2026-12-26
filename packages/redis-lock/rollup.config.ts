@@ -4,11 +4,12 @@ import { defineConfig } from "rollup";
 import terser from "@rollup/plugin-terser";
 import typescript from "@rollup/plugin-typescript";
 import dts from "rollup-plugin-dts";
+import type { Plugin } from "rollup";
 
 const distDir = fileURLToPath(new URL("dist", import.meta.url));
-const external = (id) => id.startsWith("node:");
+const external = (id: string): boolean => id.startsWith("node:");
 
-function cleanDist() {
+function cleanDist(): Plugin {
   return {
     name: "clean-dist",
     buildStart() {
@@ -17,7 +18,7 @@ function cleanDist() {
   };
 }
 
-const minify = () =>
+const minify = (): Plugin =>
   terser({
     compress: { passes: 2 },
     mangle: true,

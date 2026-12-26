@@ -18,8 +18,8 @@
   "scripts": {
     "lint": "eslint ./ --fix",
     "format": "prettier -w ./",
-    "build": "rm -rf ./dist && tsc",
-    "test": "pnpm build && node ./dist/index.js"
+    "build": "rm -rf ./dist && tsc --noEmit false",
+    "test": "pnpm build && node ./dist/src/index.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

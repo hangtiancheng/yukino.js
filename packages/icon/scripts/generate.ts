@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname } from "node:path";
 import { parseSvg } from "../shared/parse-svg.ts";
 
-function write(file, source) {
+function write(file: string, source: string): void {
   const path = "generated/" + file + ".ts";
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, source + "\n");
@@ -17,7 +17,7 @@ const icons = readdirSync("icons")
       throw new Error("Invalid icon filename: " + file);
     const id = name
       .split("-")
-      .map((s) => s[0].toUpperCase() + s.slice(1))
+      .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
       .join("");
     const raw = readFileSync("icons/" + file, "utf8");
     const data = { name, ...parseSvg(raw, { requireViewBox: true }) };
@@ -29,7 +29,7 @@ if (!icons.length || new Set(icons.map((i) => i.id)).size !== icons.length)
 rmSync("generated", { recursive: true, force: true });
 for (const target of ["vanilla", "react", "preact", "vue", "lit", "static"]) {
   for (const { name, id, data, raw } of icons) {
-    let source;
+    let source: string;
     if (target === "vanilla") {
       source = `import type { IconData } from "../../../shared/types.js";
 export const ${id}: IconData = ${JSON.stringify(data)};`;

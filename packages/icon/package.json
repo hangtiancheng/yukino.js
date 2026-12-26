@@ -179,7 +179,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "generate": "node scripts/generate.mjs",
+    "generate": "node scripts/generate.ts",
     "build": "pnpm generate && rolldown -c && tsc -p tsconfig.build.json",
     "prepack": "pnpm build",
     "typecheck": "pnpm generate && tsc --noEmit",

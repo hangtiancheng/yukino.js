@@ -46,9 +46,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "rollup -c rollup.config.mjs",
+    "build": "rollup -c rollup.config.ts",
     "clean": "rm -rf dist",
-    "dev": "node ./dev.js",
+    "dev": "node ./dev.ts",
     "prepublishOnly": "pnpm clean && pnpm build",
     "test": "vitest run",
     "format": "prettier -w ./ --experimental-cli"

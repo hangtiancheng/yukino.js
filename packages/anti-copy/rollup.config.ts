@@ -1,11 +1,10 @@
-// @ts-check
-
 import { rmSync, cpSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import alias from "@rollup/plugin-alias";
 import typescript from "@rollup/plugin-typescript";
 import terser from "@rollup/plugin-terser";
 import { dts } from "rollup-plugin-dts";
+import type { Plugin } from "rollup";
 
 const srcDir = fileURLToPath(new URL("src", import.meta.url));
 const distDir = fileURLToPath(new URL("dist", import.meta.url));
@@ -16,7 +15,7 @@ const destSkill = fileURLToPath(
   new URL("skills/yukino-anti-copy", import.meta.url),
 );
 
-function cleanThenInstall() {
+function cleanThenInstall(): Plugin {
   return {
     name: "clean-then-install",
     buildStart() {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-// @ts-check
 import { spawn } from "node:child_process";
+import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { copyFileSync, createWriteStream, mkdirSync, rmSync } from "node:fs";
 import { createConnection } from "node:net";
 import { dirname, join, resolve } from "node:path";
@@ -30,11 +30,17 @@ const TEST_CASES = [
   { addr: `127.0.0.1:${CACHE_PORTS[2]}`, key: "Yukino", value: "3" },
 ];
 
-let etcdProcess = null;
-const serverProcesses = [];
+interface DemoClient {
+  set(group: string, key: string, value: Buffer): Promise<void>;
+  get(group: string, key: string): Promise<Buffer>;
+  close(): Promise<void>;
+}
+
+let etcdProcess: ChildProcess | null = null;
+const serverProcesses: ChildProcess[] = [];
 let cleanupDone = false;
 
-async function cleanup() {
+async function cleanup(): Promise<void> {
   if (cleanupDone) return;
   cleanupDone = true;
   console.log("\n>>> cleanup");
@@ -44,17 +50,17 @@ async function cleanup() {
   if (etcdProcess && isAlive(etcdProcess)) {
     const target = etcdProcess;
     target.kill("SIGTERM");
-    await new Promise((r) => target.once("exit", () => r(undefined)));
+    await new Promise<void>((r) => target.once("exit", () => r()));
   }
   rmSync(ETCD_DATA_DIR, { recursive: true, force: true });
 }
 
-function isAlive(proc) {
+function isAlive(proc: ChildProcess): boolean {
   return proc.exitCode === null && proc.signalCode === null;
 }
 
-function probePort(host, port) {
-  return new Promise((resolveFn) => {
+function probePort(host: string, port: number): Promise<boolean> {
+  return new Promise<boolean>((resolveFn) => {
     const socket = createConnection({ host, port }, () => {
       socket.end();
       resolveFn(true);
@@ -66,7 +72,11 @@ function probePort(host, port) {
   });
 }
 
-async function waitForPort(host, port, timeoutMs) {
+async function waitForPort(
+  host: string,
+  port: number,
+  timeoutMs: number,
+): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await probePort(host, port)) return true;
@@ -75,8 +85,12 @@ async function waitForPort(host, port, timeoutMs) {
   return false;
 }
 
-function runChild(cmd, args, options = {}) {
-  return new Promise((resolveFn, reject) => {
+function runChild(
+  cmd: string,
+  args: string[],
+  options: SpawnOptions = {},
+): Promise<void> {
+  return new Promise<void>((resolveFn, reject) => {
     const child = spawn(cmd, [...args], options);
     child.once("error", reject);
     child.once("exit", (code, signal) => {
@@ -89,7 +103,7 @@ function runChild(cmd, args, options = {}) {
   });
 }
 
-async function ensureEtcd() {
+async function ensureEtcd(): Promise<void> {
   if (await probePort(ETCD_HOST, ETCD_PORT)) {
     console.log(`>>> reusing existing etcd on ${ETCD_HOST}:${ETCD_PORT}`);
     return;
@@ -122,7 +136,7 @@ async function ensureEtcd() {
   }
 }
 
-async function compileDemo() {
+async function compileDemo(): Promise<void> {
   console.log(`>>> compiling demo entry into ${DEMO_DIST}`);
   rmSync(DEMO_DIST, { recursive: true, force: true });
   await runChild("./node_modules/.bin/tsc", ["--outDir", DEMO_DIST], {
@@ -139,7 +153,7 @@ async function compileDemo() {
   );
 }
 
-function startCacheServer(port) {
+function startCacheServer(port: number): ChildProcess {
   const proc = spawn(
     "node",
     [join(DEMO_DIST, "main.js"), "--port", String(port)],
@@ -154,10 +168,11 @@ function startCacheServer(port) {
   return proc;
 }
 
-async function runGrpcTests() {
+async function runGrpcTests(): Promise<void> {
   const clientUrl = pathToFileURL(resolve(DEMO_DIST, "client.js")).href;
-  const mod = await import(clientUrl);
-  const { Client } = mod;
+  const { Client } = (await import(clientUrl)) as {
+    Client: new (addr: string) => DemoClient;
+  };
   await Promise.all(
     TEST_CASES.map(async ({ addr, key, value }) => {
       const client = new Client(addr);
@@ -175,8 +190,8 @@ async function runGrpcTests() {
   );
 }
 
-function registerSignalHandlers() {
-  const finalize = async (reason) => {
+function registerSignalHandlers(): void {
+  const finalize = async (reason: string): Promise<void> => {
     try {
       await cleanup();
     } finally {
@@ -199,7 +214,7 @@ function registerSignalHandlers() {
   });
 }
 
-async function main() {
+async function main(): Promise<void> {
   registerSignalHandlers();
   await ensureEtcd();
   await compileDemo();
@@ -214,7 +229,7 @@ async function main() {
   await new Promise(() => undefined);
 }
 
-main().catch(async (err) => {
+main().catch(async (err: unknown) => {
   console.error("[bootstrap]", err);
   await cleanup();
   process.exit(1);

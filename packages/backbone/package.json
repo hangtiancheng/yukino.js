@@ -56,7 +56,7 @@
     }
   },
   "scripts": {
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm test:types && node tests/bundlers.mjs",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm test:types && node tests/bundlers.ts",
     "test:watch": "vitest",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -90,6 +90,7 @@
     "zustand": "^5.1.1"
   },
   "devDependencies": {
+    "@types/jsdom": "^28.0.3",
     "@types/node": "^24.19.5",
     "@vitest/coverage-v8": "5.1.2",
     "jsdom": "^31.3.0",
