@@ -1,7 +1,7 @@
 import { computed, type ReadonlySignal } from "@preact/signals-core";
 import { find, html as htmlAttributes, svg as svgAttributes } from "property-information";
 import { webNamespaces } from "web-namespaces";
-import { childNodes, getKey, setKey } from "./dom-nodes.js";
+import { childNodes, createText, getKey, setKey } from "./dom-nodes.js";
 import type { Child } from "./jsx-types.js";
 import { runAll } from "./lifecycle.js";
 import { isSignal, SignalSubscription } from "./reactivity.js";
@@ -19,10 +19,11 @@ interface EventBinding {
 }
 
 interface ElementBindings {
-  readonly events: ReadonlyMap<string, EventBinding>;
+  readonly events: readonly EventBinding[];
+  readonly content?: ReadonlySignal<Child>;
   readonly attributeInputs?: AttributeInputs;
   readonly properties: ReadonlyMap<string, AttributeValue>;
-  readonly signals: ReadonlyMap<string, SignalAttribute>;
+  readonly signals: readonly SignalAttribute[];
   readonly ref?: Ref;
 }
 
@@ -33,6 +34,7 @@ interface Attribute {
 }
 
 interface SignalAttribute {
+  readonly name: string;
   readonly attribute: Attribute;
   readonly source: ReadonlySignal<unknown>;
 }
@@ -45,15 +47,25 @@ const propertyNames = new Set([
   "defaultValue",
   "defaultChecked",
 ]);
-const bindings = new WeakMap<Element, ElementBindings>();
+// Keep metadata on its owner. Static JSX elements share one immutable descriptor.
+const binding = Symbol("bindings");
+const subscriptions = Symbol("subscriptions");
+interface BoundElement extends Element {
+  [binding]?: ElementBindings;
+  [subscriptions]?: AttributeSubscription[] | undefined;
+}
+class AttributeSubscription extends SignalSubscription<unknown> {
+  constructor(readonly input: SignalAttribute) {
+    super(input.source);
+  }
+}
 const mountedRefs = new WeakMap<Element, { ref: Ref; detach: () => void }>();
-const mountedSignals = new WeakMap<Element, Map<string, SignalSubscription<unknown>>>();
 
 function isListener(value: unknown): value is Listener {
   return typeof value === "function";
 }
 
-function isRef(value: unknown): value is Ref {
+export function isRef(value: unknown): value is Ref {
   return (
     typeof value === "function" ||
     (value !== null && typeof value === "object" && "current" in value)
@@ -69,7 +81,10 @@ function eventBinding(name: string, listener: Listener): EventBinding | undefine
   return { type: event === "doubleclick" ? "dblclick" : event, capture, listener };
 }
 
+const classAttribute: Attribute = { name: "class", property: undefined, booleanish: false };
+
 function resolveAttribute(element: Element, name: string): Attribute {
+  if (name === "class" || name === "className") return classAttribute;
   const namespace = element.namespaceURI;
   const info = find(namespace === webNamespaces.svg ? svgAttributes : htmlAttributes, name);
   const useMetadata =
@@ -96,13 +111,17 @@ function attributeNamespace(name: string): string | undefined {
 
 function setAttribute(element: Element, name: string, value: string | null): void {
   const namespace = attributeNamespace(name);
-  const localName = namespace ? name.slice(name.indexOf(":") + 1) : name;
-  const existing = element.getAttributeNodeNS(namespace ?? null, localName);
+  if (!namespace) {
+    if (value === null) element.removeAttribute(name);
+    else if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+    return;
+  }
+  const localName = name.slice(name.indexOf(":") + 1);
+  const existing = element.getAttributeNodeNS(namespace, localName);
   if (value === null) {
     if (existing) element.removeAttributeNode(existing);
   } else if (existing?.value !== value || existing.name !== name) {
-    if (namespace) element.setAttributeNS(namespace, name, value);
-    else element.setAttribute(name, value);
+    element.setAttributeNS(namespace, name, value);
   }
 }
 
@@ -121,7 +140,7 @@ function attributeValue(
 }
 
 // Resolve reactive CSS entries in the binding scope, never in the parent render.
-function resolveStyle(value: unknown) {
+export function resolveStyle(value: unknown) {
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, entry]) => [key, isSignal(entry) ? entry.value : entry]),
@@ -167,6 +186,10 @@ function applySignalAttribute(element: Element, attribute: Attribute, value: unk
   }
 }
 
+export function setReactiveProperty(element: Element, name: string, value: unknown) {
+  applySignalAttribute(element, resolveAttribute(element, name), value);
+}
+
 function applyProperties(element: Element, properties: ElementBindings["properties"]): void {
   if (element.namespaceURI !== webNamespaces.html) return;
   for (const [name, value] of properties) {
@@ -176,9 +199,9 @@ function applyProperties(element: Element, properties: ElementBindings["properti
 
 const noAttributes: Pick<ElementBindings, "properties" | "signals"> = {
   properties: new Map(),
-  signals: new Map(),
+  signals: [],
 };
-const noEvents: ReadonlyMap<string, EventBinding> = new Map();
+const staticBindings: ElementBindings = { ...noAttributes, events: [] };
 
 function bindAttributes(
   element: Element,
@@ -195,10 +218,10 @@ function bindAttributes(
   }
 
   let properties: Map<string, AttributeValue> | undefined;
-  let signals: Map<string, SignalAttribute> | undefined;
+  let signals: SignalAttribute[] | undefined;
   for (const [name, { attribute, value }] of attributes) {
     if (isSignal(value)) {
-      (signals ??= new Map()).set(name, { attribute, source: value });
+      (signals ??= []).push({ name, attribute, source: value });
     } else {
       applyAttribute(element, attribute, value);
       if (attribute.property !== undefined && value != null && typeof value !== "object")
@@ -224,7 +247,7 @@ export function namespaceChild(parent: Element, child: Node): Node {
     return element;
 
   const adopted = parent.ownerDocument.createElementNS(namespace, element.localName);
-  const previous = bindings.get(element);
+  const previous = getBindings(element);
   const managedAttributes = new Set<string>();
   const inputs = previous?.attributeInputs?.map(
     ([prop, value]): readonly [string, AttributeInput] => {
@@ -245,13 +268,17 @@ export function namespaceChild(parent: Element, child: Node): Node {
   const key = getKey(element);
   if (key !== undefined) setKey(adopted, key);
   if (previous) {
-    const { events, ref } = previous;
-    bindings.set(adopted, {
-      ...bindAttributes(adopted, inputs ?? []),
+    const { events, ref, content } = previous;
+    const classSignal = previous.signals.find((input) => input.attribute === classAttribute);
+    const resolved = bindAttributes(adopted, inputs ?? []);
+    (adopted as BoundElement)[binding] = {
+      ...resolved,
+      signals: classSignal ? [...resolved.signals, classSignal] : resolved.signals,
       events,
       ...(ref && { ref }),
-    });
-    for (const { type, listener, capture } of previous.events.values()) {
+      ...(content && { content }),
+    };
+    for (const { type, listener, capture } of events) {
       adopted.addEventListener(type, listener, capture);
     }
   }
@@ -260,31 +287,35 @@ export function namespaceChild(parent: Element, child: Node): Node {
   return adopted;
 }
 
-export function bindElement(element: Element, props: object): void {
-  let handlers: Map<string, EventBinding> | undefined;
-  const attributeInputs: [string, AttributeInput][] = [];
+function getBindings(element: BoundElement) {
+  return element[binding];
+}
+
+export function bindElement(element: BoundElement, props: object): void {
+  let handlers: EventBinding[] | undefined;
+  let inputs: [string, AttributeInput][] | undefined;
   let ref: Ref | undefined;
   let children: Child;
-  const attributes: [string, unknown][] = Object.entries(props);
-  for (const [name, value] of attributes) {
+  let classValue: AttributeInput;
+  for (const name in props) {
+    if (!Object.hasOwn(props, name)) continue;
+    const value: unknown = (props as Record<string, unknown>)[name];
     if (name === "children") {
       if (isRenderable(value)) children = value;
-      continue;
-    }
-    if (name === "ref") {
+    } else if (name === "ref") {
       if (isRef(value)) ref = value;
-      continue;
-    }
-    if (name === "key") continue;
-
-    if (name.toLowerCase().startsWith("on")) {
-      if (isListener(value)) {
-        const event = eventBinding(name, value);
-        if (event) (handlers ??= new Map()).set(`${event.capture}:${event.type}`, event);
+    } else if (name === "key") continue;
+    else if (name.toLowerCase().startsWith("on")) {
+      if (!isListener(value)) continue;
+      const event = eventBinding(name, value);
+      if (!event) continue;
+      if (!handlers) handlers = [event];
+      else {
+        const index = handlers.findIndex((e) => sameEvent(e, event));
+        if (index < 0) handlers.push(event);
+        else handlers[index] = event;
       }
-      continue;
-    }
-    if (
+    } else if (
       typeof value === "string" ||
       typeof value === "number" ||
       typeof value === "boolean" ||
@@ -292,45 +323,91 @@ export function bindElement(element: Element, props: object): void {
       isSignal(value) ||
       (name === "style" && typeof value === "object")
     ) {
-      attributeInputs.push([
+      if (name === "class" || name === "className") {
+        classValue = value;
+        continue;
+      }
+      (inputs ??= []).push([
         name,
         name === "style" && value && typeof value === "object" ? bindStyle(value) : value,
       ]);
     }
   }
-  const events = handlers ?? noEvents;
-  const resolved = bindAttributes(element, attributeInputs);
-  for (const child of childNodes(element.ownerDocument, children))
-    element.appendChild(namespaceChild(element, child));
-  for (const { type, listener, capture } of events.values()) {
-    element.addEventListener(type, listener, capture);
+
+  // These literal names retain their spelling and value in every namespace.
+  // Resolve multiple inputs together so aliased names follow source order.
+  if (inputs?.length === 1) {
+    const [name, value] = inputs[0]!;
+    if (
+      typeof value === "string" &&
+      (name === "id" ||
+        name === "title" ||
+        name === "role" ||
+        ((name.startsWith("aria-") || name.startsWith("data-")) && name === name.toLowerCase()))
+    ) {
+      element.setAttribute(name, value);
+      inputs = undefined;
+    }
   }
-  applyProperties(element, resolved.properties);
-  bindings.set(element, {
-    events,
-    ...resolved,
-    ...(element.namespaceURI === webNamespaces.html &&
-      attributeInputs.length > 0 && { attributeInputs }),
+  // Class has the same spelling and semantics in HTML, SVG and MathML.
+  if (typeof classValue === "string") element.setAttribute("class", classValue);
+  else if (classValue !== undefined && !isSignal(classValue))
+    applyAttribute(element, classAttribute, classValue);
+  const resolved = inputs ? bindAttributes(element, inputs) : noAttributes;
+  let signals = resolved.signals;
+  if (isSignal(classValue))
+    signals = [...signals, { name: "class", attribute: classAttribute, source: classValue }];
+  const content = isSignal(children) ? children : undefined;
+  if (!content && children != null && typeof children !== "boolean") {
+    if (typeof children !== "object")
+      element.appendChild(createText(element.ownerDocument, children));
+    else if (!Array.isArray(children) && "nodeType" in children && children.nodeType === 1)
+      element.appendChild(namespaceChild(element, children));
+    else
+      for (const child of childNodes(element.ownerDocument, children))
+        element.appendChild(namespaceChild(element, child));
+  }
+  if (handlers) {
+    for (const { type, listener, capture } of handlers)
+      element.addEventListener(type, listener, capture);
+  }
+  if (resolved.properties.size) applyProperties(element, resolved.properties);
+  if (!handlers && !signals.length && !ref && !inputs && !content) {
+    element[binding] = staticBindings;
+    return;
+  }
+  element[binding] = {
+    events: handlers ?? staticBindings.events,
+    properties: resolved.properties,
+    signals,
+    ...(inputs && element.namespaceURI === webNamespaces.html && { attributeInputs: inputs }),
     ...(ref && { ref }),
-  });
+    ...(content && { content }),
+  };
 }
 
 function isRenderable(value: unknown): value is Child {
   if (typeof value === "object" && value !== null) {
     return Array.isArray(value)
       ? value.every(isRenderable)
-      : isSignal(value) || ("nodeType" in value && "cloneNode" in value);
+      : isSignal(value) ||
+          ("nodeType" in value && "cloneNode" in value) ||
+          ("type" in value && "props" in value && "key" in value);
   }
   return typeof value !== "function" && typeof value !== "symbol";
 }
 
 export function signalAttributes(element: Element) {
-  return bindings.get(element)?.signals;
+  return getBindings(element)?.signals;
+}
+
+export function signalContent(element: Element) {
+  return getBindings(element)?.content;
 }
 
 export function hasBindings(element: Element): boolean {
-  const binding = bindings.get(element);
-  return !!(binding?.ref || binding?.signals.size);
+  const props = getBindings(element);
+  return !!(props?.ref || props?.signals.length || props?.content);
 }
 
 export function syncSelectValue(parent: Element): void {
@@ -341,81 +418,104 @@ export function syncSelectValue(parent: Element): void {
         ? parent.closest("select")
         : null;
   if (!select) return;
-  const props = bindings.get(select);
-  const dynamic = props?.signals.get("value");
+  const props = getBindings(select);
+  const dynamic = props?.signals.find((input) => input.name === "value");
   if (dynamic) applySignalAttribute(select, dynamic.attribute, dynamic.source.peek());
   else if (props?.properties.has("value")) applyProperties(select, props.properties);
 }
 
-export function updateElementSignals(element: Element, mounted: boolean): void {
-  const incoming = mounted ? bindings.get(element)?.signals : undefined;
-  let active = mountedSignals.get(element);
-  if (!active && !incoming?.size) return;
-  if (!active) {
-    active = new Map();
-    mountedSignals.set(element, active);
+function connectAttribute(
+  element: BoundElement,
+  active: AttributeSubscription[],
+  input: SignalAttribute,
+) {
+  const subscription = new AttributeSubscription(input);
+  active.push(subscription);
+  try {
+    subscription.start(
+      (value) => applySignalAttribute(element, input.attribute, value),
+      element.ownerDocument,
+    );
+  } catch (error) {
+    active.splice(active.indexOf(subscription), 1);
+    throw error;
   }
-  const subscriptions = active;
-  function* update(): IterableIterator<() => void> {
-    for (const [name, subscription] of subscriptions) {
-      if (incoming?.get(name)?.source === subscription.source) continue;
-      subscriptions.delete(name);
-      yield () => subscription.stop();
-    }
-    if (!incoming?.size) {
-      mountedSignals.delete(element);
-      return;
-    }
-    for (const [name, { attribute, source }] of incoming) {
-      if (mountedSignals.get(element) !== subscriptions) break;
-      if (subscriptions.has(name)) {
-        // Children and user edits can change live form values even if the source is unchanged.
-        if (attribute.property) yield () => applySignalAttribute(element, attribute, source.peek());
-        continue;
-      }
-      const subscription = new SignalSubscription(source);
-      subscriptions.set(name, subscription);
-      yield () => {
-        try {
-          subscription.start(
-            (value) => applySignalAttribute(element, attribute, value),
-            element.ownerDocument,
-          );
-        } catch (error) {
-          if (subscriptions.get(name) === subscription) subscriptions.delete(name);
-          throw error;
-        }
-      };
-    }
-  }
-  runAll(update());
 }
 
-export function isJSXElement(element: Element): boolean {
-  return bindings.has(element);
+export function updateElementSignals(element: BoundElement, mounted: boolean): void {
+  const incoming = mounted ? element[binding]?.signals : undefined;
+  const active = element[subscriptions];
+  if (!incoming?.length) {
+    if (!active) return;
+    element[subscriptions] = undefined;
+    if (active.length === 1) active[0]!.stop();
+    else runAll(active.map((subscription) => () => subscription.stop()));
+    return;
+  }
+  if (!active && incoming.length === 1) {
+    connectAttribute(element, (element[subscriptions] = []), incoming[0]!);
+    return;
+  }
+  if (active?.length === 1 && incoming.length === 1 && active[0]!.input === incoming[0]) {
+    const { attribute, source } = incoming[0]!;
+    if (attribute.property) applySignalAttribute(element, attribute, source.peek());
+    return;
+  }
+  const current = active ?? (element[subscriptions] = []);
+  const changes: (() => void)[] = [];
+  for (let i = current.length - 1; i >= 0; i--) {
+    const subscription = current[i]!;
+    if (
+      !incoming.some(
+        (input) => input.name === subscription.input.name && input.source === subscription.source,
+      )
+    ) {
+      current.splice(i, 1);
+      changes.push(() => subscription.stop());
+    }
+  }
+  for (const input of incoming) {
+    if (current.some((sub) => sub.input.name === input.name)) {
+      if (input.attribute.property)
+        changes.push(() => applySignalAttribute(element, input.attribute, input.source.peek()));
+    } else
+      changes.push(() => {
+        if (element[subscriptions] === current) connectAttribute(element, current, input);
+      });
+  }
+  if (changes.length) runAll(changes);
 }
 
-export function patchBindings(current: Element, desired: Element): void {
-  const previous = bindings.get(current);
-  const incoming = bindings.get(desired);
+export function isJSXElement(element: BoundElement): boolean {
+  return element[binding] !== undefined;
+}
+
+function sameEvent(left: EventBinding, right: EventBinding) {
+  return left.type === right.type && left.capture === right.capture;
+}
+
+export function patchBindings(current: BoundElement, desired: BoundElement): void {
+  const previous = current[binding];
+  const incoming = desired[binding];
   if (!incoming || previous === incoming) return;
-  for (const [key, { type, listener, capture }] of previous?.events ?? []) {
-    if (incoming.events.get(key)?.listener !== listener) {
-      current.removeEventListener(type, listener, capture);
-    }
+  for (const event of previous?.events ?? []) {
+    if (!incoming.events.some((e) => sameEvent(e, event) && e.listener === event.listener))
+      current.removeEventListener(event.type, event.listener, event.capture);
   }
-  for (const [key, { type, listener, capture }] of incoming.events) {
-    if (previous?.events.get(key)?.listener !== listener) {
-      current.addEventListener(type, listener, capture);
-    }
+  for (const event of incoming.events) {
+    if (!previous?.events.some((e) => sameEvent(e, event) && e.listener === event.listener))
+      current.addEventListener(event.type, event.listener, event.capture);
   }
-  bindings.set(current, incoming);
-  applyProperties(current, incoming.properties);
+  current[binding] = incoming;
+  if (incoming.properties.size) applyProperties(current, incoming.properties);
 }
 
-export function updateRef(element: Element, isCurrent?: () => boolean): void {
+export function updateRef(
+  element: Element,
+  isCurrent?: () => boolean,
+  incoming = isCurrent ? getBindings(element)?.ref : undefined,
+): void {
   const previous = mountedRefs.get(element);
-  const incoming = isCurrent ? bindings.get(element)?.ref : undefined;
   if (previous?.ref === incoming) return;
   mountedRefs.delete(element);
   previous?.detach();

@@ -4,12 +4,17 @@ import MagicString from "magic-string";
 import { createHash } from "node:crypto";
 
 export const runtime = "@yukino.js/backbone";
+// Match exact runtime entries, including JSX emitted by precompiled packages.
+export const runtimeEntries = /^@yukino\.js\/backbone(?=\/(?:jsx|jsx-dev)-runtime$|$)/;
+export const virtualRuntime = runtime + "/vdom";
 export const extensions = /\.m?[jt]sx?$/;
 
 export interface Options {
   include?: RegExp;
   exclude?: RegExp;
   refresh?: boolean;
+  /** Opt in to Preact virtual DOM reconciliation. Defaults to direct DOM JSX. */
+  vaporMode?: boolean;
 }
 const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 

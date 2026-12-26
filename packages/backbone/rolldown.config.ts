@@ -15,6 +15,7 @@ export default defineConfig({
     store: "src/store.ts",
     "webpack-loader": "src/webpack-loader.ts",
     index: "src/index.ts",
+    vdom: "src/vdom.ts",
     "jsx-runtime": "src/jsx-runtime.ts",
   },
   external: [
@@ -27,6 +28,9 @@ export default defineConfig({
     "magic-string",
     "esbuild",
     "@preact/signals-core",
+    "preact",
+    // Keep router JSX selectable by the consuming application's plugin.
+    "@yukino.js/backbone/jsx-runtime",
     "html-tag-names",
     "lru-cache",
     "mathml-tag-names",

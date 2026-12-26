@@ -308,7 +308,7 @@ export function createRoutesFromElements(children: Child): RouteObject[] {
     if (Array.isArray(child)) return child.forEach(visit);
     if (isSignal(child)) return visit(child.value);
     const node = child as Node;
-    if (node.nodeType === 11) {
+    if (fragments.has(node)) {
       visit(fragments.get(node));
       return;
     }

@@ -38,28 +38,34 @@ export function createInstance(
   document: Document,
   commit: (content: Child, scope: Scope) => void,
   parent?: Scope,
-  immediate = false,
+  mode: "component" | "factory" | (() => void) = "component",
 ) {
   const family = familyOf(original);
   let hooks = createHooks(scheduler, parent);
   const tracker = renderEffect(
     () => withDocument(document, evaluate),
-    immediate
+    mode === "factory"
       ? undefined
       : () => {
           if (dirty) return;
           dirty = true;
-          scheduler.enqueue(render, hooks.depth);
+          schedule();
         },
   );
   let dirty = true;
   let reset = false;
   let failed = false;
 
+  // Virtual components must evaluate inside Preact's depth-ordered diff.
+  function schedule() {
+    if (typeof mode === "function") mode();
+    else scheduler.enqueue(render, hooks.depth);
+  }
+
   function invalidate(remount: boolean) {
     reset ||= remount;
     hooks.refresh = dirty = true;
-    scheduler.enqueue(render, hooks.depth);
+    schedule();
   }
   family?.listeners.add(invalidate);
 
@@ -76,11 +82,17 @@ export function createInstance(
     if (hooks.disposed) return;
     untracked(() => {
       measure("commit", name, () => commit(content, hooks));
-      if (hooks.disposed) return;
-      if (hooks.pending.length) measure("effect", name, () => commitHooks(hooks));
-      else hooks.mounted = true;
-      hooks.refresh = false;
+      if (typeof mode !== "function") flush();
     });
+  }
+
+  // Preact calls this after diffing the subtree and installing its refs.
+  function flush() {
+    if (hooks.disposed) return;
+    if (hooks.pending.length)
+      measure("effect", (family?.current ?? original).name, () => commitHooks(hooks));
+    else hooks.mounted = true;
+    hooks.refresh = false;
   }
 
   function render() {
@@ -106,6 +118,7 @@ export function createInstance(
   }
 
   return {
+    flush,
     update(next: Invocation) {
       if (failed || !equalProps(props, next.props)) {
         props = next.props;

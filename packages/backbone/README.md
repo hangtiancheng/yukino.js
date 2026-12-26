@@ -22,9 +22,19 @@ renderer.render(<Counter initial={0} />);
 
 Use `ComponentProps<"input">` or `ComponentProps<typeof Counter>` to derive wrapper props. `JSX` includes Preact event types, typed refs, HTML, SVG and MathML attributes adapted for DOM children and signal bindings. `PreactJSX` exposes Preact's original namespace. Individual CSS entries accept signals, for example `style={{ color, opacity }}`.
 
-Pass signals as children or attributes to update just those bindings synchronously. Use `batch` to group writes. Reading `.value` while rendering JSX schedules that component when the value changes. Updates run parent first in a microtask. Await `renderer.whenReady()` in tests. A standalone `renderer.render(() => ...)` factory tracks reads synchronously. Function components inside it still have independent lifetimes.
+In the default direct DOM mode, pass signals as children or attributes to update just those bindings synchronously. Use `batch` to group writes. Reading `.value` while rendering JSX schedules that component when the value changes. Updates run parent first in a microtask. Await `renderer.whenReady()` in tests. A standalone `renderer.render(() => ...)` factory tracks reads synchronously. Function components inside it still have independent lifetimes.
 
 Component identity follows the function and sibling key or position. Equal props skip rendering. Use immutable updates and stable keys, including for components returning several nodes. Function JSX is evaluated at mount. Use the renderer to attach components and bindings to the DOM.
+
+## Rendering cost
+
+By default, intrinsic JSX tags create real DOM nodes immediately. The default renderer has no virtual DOM. On a component update, the renderer compares the new nodes with the mounted tree and patches compatible elements in place. Stable keys preserve identity during moves, including components that return multiple siblings.
+
+For frequently changing text, pass a signal directly as the element's only child. The renderer updates one text node and allocates a child rendering scope only when it needs to handle structured content. Mixed children use boundary markers to isolate each reactive range. Adding or removing siblings after the same leading signal preserves its mounted children. Treat the markers as internal details.
+
+For large lists, retain each item's JSX element if its dynamic fields are signal bindings. Return the elements in the new order from a computed signal. This avoids recreating unchanged subtrees. Use a separate element for each item and release cached elements when their items are removed.
+
+See [the keyed benchmark guide](BENCHMARK.md) for local comparisons with React Hooks and Vue.
 
 ## Hooks and profiling
 
@@ -189,6 +199,21 @@ export default {
 ```
 
 Both plugins accept `include` and `exclude` regular expressions and `refresh: false`. Development refresh recognizes PascalCase function declarations and function variables, including named exports, aliases and default functions. Keep component exports together. Mixed runtime exports propagate the update to importers. Changes to shared module code may refresh every local component. A changed hook signature resets the component subtree. For compatible edits, signals and refs survive and memoized values and effects refresh. Production builds omit registration.
+
+### Optional virtual DOM
+
+Both plugins accept `vaporMode`. It defaults to `false`, which selects direct DOM JSX and keeps the Preact virtual DOM renderer out of the application bundle. Set it to `true` to let Preact reconcile virtual nodes.
+
+| Build   | Direct DOM (default)   | Preact virtual DOM                        |
+| ------- | ---------------------- | ----------------------------------------- |
+| Vite    | `backbone()`           | `backbone({ vaporMode: true })`           |
+| webpack | `new BackbonePlugin()` | `new BackbonePlugin({ vaporMode: true })` |
+
+Keep importing `Renderer`, hooks and signals from `@yukino.js/backbone`. The plugin selects the renderer and JSX runtime together at build time. Set TypeScript's `jsxImportSource` to `"@yukino.js/backbone/vdom"` when enabled so JSX expressions are typed as Preact VNodes. Restore `"@yukino.js/backbone"` when disabling the option. Restart the development server after switching modes.
+
+In virtual mode use refs to access mounted elements. Raw DOM nodes as children require direct mode. The first render replaces existing content in the root. Subsequent renders reuse compatible nodes, including inputs whose attributes switch between signals and plain values. Preact batches component and signal updates together. Await `renderer.whenReady()` before reading the updated DOM. Backbone hooks, Signals, the router, stores and SWR keep their usual imports.
+
+The initial `render()` call throws synchronous errors directly. A scheduled render failure calls the renderer's `onError` handler and rejects `whenReady()`. If an existing component fails while evaluating its own update, its last committed output stays visible and a later signal change can retry it. If mounting a new descendant fails during an update, the virtual renderer clears the failed tree. Call `renderer.render(...)` again to show a fallback or retry.
 
 ## Entry points and migration
 

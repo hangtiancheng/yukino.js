@@ -108,3 +108,51 @@ test("propagates TypeScript runtime declarations alongside components", () => {
   const code = "export enum Mode { A, B }; export function Page() {return null}";
   expect(instrument(code, "page.ts", "import.meta.hot").toString()).not.toContain(".accept()");
 });
+
+test("vaporMode selects only the JSX and renderer entry points in Vite", () => {
+  const options = (vaporMode: boolean) => {
+    const plugin = backbone({ vaporMode, refresh: false });
+    return (plugin.config as (config: UserConfig, env: { command: string }) => UserConfig)(
+      {},
+      { command: "build" },
+    );
+  };
+  expect(options(false).resolve?.alias).toBeUndefined();
+  const config = options(true);
+  expect(config.oxc).toMatchObject({ jsx: { importSource: "@yukino.js/backbone/vdom" } });
+  const [alias] = config.resolve!.alias as { find: RegExp; replacement: string }[];
+  const rewrite = (name: string) =>
+    ("@yukino.js/backbone" + name).replace(alias!.find, alias!.replacement);
+  for (const name of ["", "/jsx-runtime", "/jsx-dev-runtime"])
+    expect(rewrite(name)).toBe("@yukino.js/backbone/vdom" + name);
+  for (const name of ["/router", "/store", "/swr", "/hmr", "/vdom", "/vdom/jsx-runtime"])
+    expect(rewrite(name)).toBe("@yukino.js/backbone" + name);
+});
+
+test("webpack selects the virtual renderer and JSX runtime independently of hot refresh", () => {
+  const compiler = webpack({
+    mode: "production",
+    plugins: [new BackbonePlugin({ vaporMode: true })],
+  })!;
+  expect(compiler.options.module.rules).toContainEqual(
+    expect.objectContaining({ options: { refresh: false, vaporMode: true } }),
+  );
+  const factory = compiler.createNormalModuleFactory();
+  const data = { request: "@yukino.js/backbone" };
+  factory.hooks.beforeResolve.callAsync(data as never, (error) => {
+    if (error) throw error;
+  });
+  expect(data.request).toBe("@yukino.js/backbone/vdom");
+  compiler.close(() => {});
+  const callback = vi.fn();
+  loader.call(
+    {
+      resourcePath: "App.tsx",
+      hot: false,
+      callback,
+      getOptions: () => ({ refresh: false, vaporMode: true }),
+    } as unknown as ThisParameterType<typeof loader>,
+    "export const App=()=><p/>",
+  );
+  expect(callback.mock.lastCall![1]).toContain("@yukino.js/backbone/vdom/jsx-runtime");
+});

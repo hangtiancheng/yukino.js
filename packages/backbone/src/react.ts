@@ -1,11 +1,19 @@
 import type { Plugin } from "vite";
-import { extensions, instrument, runtime, type Options } from "./transform.js";
+import {
+  extensions,
+  instrument,
+  runtime,
+  runtimeEntries,
+  virtualRuntime,
+  type Options,
+} from "./transform.js";
 export type { Options } from "./transform.js";
 
 export default function backbone({
   include = extensions,
   exclude = /node_modules/,
   refresh = true,
+  vaporMode = false,
 }: Options = {}): Plugin {
   let enabled = false;
   return {
@@ -20,8 +28,11 @@ export default function backbone({
         !optimizeDeps?.noDiscovery &&
         !optimizeDeps?.include?.some((id) => id === runtime || id.startsWith(runtime + "/"));
       return {
-        oxc: { jsx: { runtime: "automatic", importSource: runtime } },
-        resolve: { dedupe: [runtime, "@preact/signals-core"] },
+        oxc: { jsx: { runtime: "automatic", importSource: vaporMode ? virtualRuntime : runtime } },
+        resolve: {
+          dedupe: [runtime, "@preact/signals-core"],
+          ...(vaporMode && { alias: [{ find: runtimeEntries, replacement: virtualRuntime }] }),
+        },
         ...(useNativeModules && { optimizeDeps: { exclude: [runtime] } }),
       };
     },

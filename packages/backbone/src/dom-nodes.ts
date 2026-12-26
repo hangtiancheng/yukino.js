@@ -9,10 +9,20 @@ export interface Region {
   source: ReadonlySignal<Child> | Invocation;
 }
 
-export const fragments = new WeakMap<Node, Child>();
-export const invocations = new WeakMap<Node, Invocation>();
-const nodeKeys = new WeakMap<Node, Key>();
-const textNodes = new WeakSet<Node>();
+export const fragments = new WeakMap<object, Child>();
+export const invocations = new WeakMap<object, Invocation>();
+const nodeKey = Symbol("key");
+const jsxText = Symbol("text");
+interface JSXNode extends Node {
+  [nodeKey]?: Key;
+  [jsxText]?: boolean;
+}
+
+export function createText(document: Document, value: string | number | bigint): Node {
+  const text: JSXNode = document.createTextNode(String(value));
+  text[jsxText] = true;
+  return text;
+}
 const regions = new WeakMap<Node, Region>();
 
 export function createRegion(document: Document, source: Region["source"]): Region {
@@ -28,13 +38,14 @@ function isChildList(child: Child): child is readonly Child[] {
 
 export function childNodes(document: Document, content: Child): Node[] {
   const nodes: Node[] = [];
-  let first: Node | undefined;
   let supplied: Set<Node> | undefined;
   function appendNode(node: Node) {
-    if (!first) first = node;
-    else if (first === node || supplied?.has(node))
+    // Small JSX sibling lists fit in the output array. Bound linear scans for
+    // longer lists, where duplicate detection must stay linear overall.
+    if (nodes.length >= 8) supplied ??= new Set(nodes);
+    if (supplied ? supplied.has(node) : nodes.includes(node))
       throw new Error("A DOM node can only appear once among its siblings");
-    else (supplied ??= new Set()).add(node);
+    supplied?.add(node);
     nodes.push(node);
   }
   const append = (child: Child): void => {
@@ -44,7 +55,8 @@ export function childNodes(document: Document, content: Child): Node[] {
       const { start, end } = createRegion(document, child);
       nodes.push(start, end);
     } else if (typeof child === "object" && child !== null) {
-      const invocation = invocations.get(child);
+      if (!("nodeType" in child)) throw new Error("Virtual JSX requires vaporMode");
+      const invocation = child.nodeType === 8 && invocations.get(child);
       if (invocation) {
         const { start, end } = createRegion(document, invocation);
         const key = getKey(child);
@@ -56,27 +68,25 @@ export function childNodes(document: Document, content: Child): Node[] {
         for (const nested of child.childNodes) appendNode(nested);
       } else appendNode(child);
     } else if (child != null && typeof child !== "boolean") {
-      const text = document.createTextNode(String(child));
-      textNodes.add(text);
-      nodes.push(text);
+      nodes.push(createText(document, child));
     }
   };
   append(content);
   return nodes;
 }
 
-export function getKey(node: Node): Key | undefined {
-  return nodeKeys.get(node);
+export function getKey(node: JSXNode): Key | undefined {
+  return node[nodeKey];
 }
 
 export function getRegion(node: Node): Region | undefined {
-  return regions.get(node);
+  return node.nodeType === 8 ? regions.get(node) : undefined;
 }
 
-export function isJSXText(node: Node): boolean {
-  return textNodes.has(node);
+export function isJSXText(node: JSXNode): boolean {
+  return node[jsxText] === true;
 }
 
-export function setKey(node: Node, key: Key): void {
-  nodeKeys.set(node, key);
+export function setKey(node: JSXNode, key: Key): void {
+  node[nodeKey] = key;
 }

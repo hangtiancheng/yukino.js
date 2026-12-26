@@ -262,3 +262,118 @@ test("keeps multiple children and empty elements after spread props with an expl
   expect(root.textContent).toBe("onetwo");
   expect(root.querySelector("input")?.title).toBe("spread");
 });
+
+test("moves only the two exchanged keyed elements and releases removed subscriptions", () => {
+  const { root, renderer } = setup();
+  const watched = vi.fn();
+  const unwatched = vi.fn();
+  const labels = Array.from({ length: 1000 }, (_, index) =>
+    signal(String(index), { watched, unwatched }),
+  );
+  const original = labels.map((label, key) => <li key={key}>{label}</li>);
+  const items = signal(original);
+  renderer.render(<ul>{items}</ul>);
+  const list = root.querySelector("ul")!;
+  const insert = vi.spyOn(list, "insertBefore");
+  const remove = vi.spyOn(list, "removeChild");
+  const next = original.slice();
+  next[1] = original[998]!;
+  next[998] = original[1]!;
+  items.value = next;
+  expect(insert).toHaveBeenCalledTimes(2);
+  expect(remove).not.toHaveBeenCalled();
+  expect(list.children[1]).toBe(original[998]);
+  expect(list.children[998]).toBe(original[1]);
+  expect(watched).toHaveBeenCalledTimes(1000);
+  expect(unwatched).not.toHaveBeenCalled();
+
+  items.value = next.filter((_, index) => index !== 1);
+  expect(remove).toHaveBeenCalledOnce();
+  expect(insert).toHaveBeenCalledTimes(2);
+  expect(unwatched).toHaveBeenCalledOnce();
+  labels[998]!.value = "detached";
+  expect(original[998]!.textContent).toBe("998");
+  items.value = [];
+  expect(list.childNodes).toHaveLength(0);
+  expect(remove).toHaveBeenCalledOnce();
+  expect(unwatched).toHaveBeenCalledTimes(1000);
+  renderer.clear();
+});
+
+test("rotates multi-node keyed ranges inside a mixed signal region without moving its neighbors", () => {
+  const { root, renderer } = setup();
+  function Pair({ id }: { id: number }) {
+    return [<i>{id}</i>, <b>{id}</b>];
+  }
+  const pairs = (ids: number[]) => ids.map((id) => <Pair key={id} id={id} />);
+  const items = signal(pairs([1, 2, 3, 4]));
+  renderer.render(<div>before{items}after</div>);
+  const parent = root.querySelector("div")!;
+  const first = parent.firstChild;
+  const last = parent.lastChild;
+  const original = [...parent.children];
+  for (const ids of [[2, 3, 4, 1], [4, 2, 3, 1], [5, 1, 4, 3, 2, 6], [2, 4], []]) {
+    items.value = pairs(ids);
+    expect(parent.firstChild).toBe(first);
+    expect(parent.lastChild).toBe(last);
+    expect(parent.textContent).toBe(
+      "before" + ids.map((id) => String(id).repeat(2)).join("") + "after",
+    );
+    ids.forEach((id, index) => {
+      if (id <= 4) {
+        expect(parent.children[index * 2]).toBe(original[2 * id - 2]);
+        expect(parent.children[index * 2 + 1]).toBe(original[2 * id - 1]);
+      }
+    });
+  }
+  renderer.clear();
+});
+
+test("checks large sibling lists for duplicate nodes before changing the mounted tree", () => {
+  const { root, renderer } = setup();
+  const nodes = Array.from({ length: 15 }, () => <p />);
+  renderer.render(nodes);
+  expect(() => renderer.render([...nodes, nodes[12]])).toThrow("only appear once");
+  expect(root.children).toHaveLength(15);
+  expect(root.children[12]).toBe(nodes[12]);
+});
+
+test("keeps class and content signals when adopting a shared HTML tag into SVG", () => {
+  const { root, renderer } = setup();
+  const color = signal("blue");
+  const text = signal("start");
+  renderer.render(
+    <svg>
+      <a className={color} aria-label="link">
+        {text}
+      </a>
+    </svg>,
+  );
+  const link = root.querySelector("a")!;
+  expect(link.getAttribute("class")).toBe("blue");
+  expect(link.getAttribute("aria-label")).toBe("link");
+  color.value = "green";
+  text.value = "end";
+  expect(link.getAttribute("class")).toBe("green");
+  expect(link.textContent).toBe("end");
+  renderer.clear();
+});
+
+test("resolves event aliases by source order and replaces only the changed listener", () => {
+  const { root, renderer } = setup();
+  const ignored = vi.fn();
+  const click = vi.fn();
+  const capture = vi.fn();
+  renderer.render(<button onClick={ignored} on:click={click} onClickCapture={capture} />);
+  const button = root.querySelector("button")!;
+  button.click();
+  expect(ignored).not.toHaveBeenCalled();
+  expect(click).toHaveBeenCalledOnce();
+  const remove = vi.spyOn(button, "removeEventListener");
+  renderer.render(<button onClick={ignored} onClickCapture={capture} />);
+  expect(remove).toHaveBeenCalledExactlyOnceWith("click", click, false);
+  button.click();
+  expect(ignored).toHaveBeenCalledOnce();
+  expect(capture).toHaveBeenCalledTimes(2);
+  renderer.clear();
+});

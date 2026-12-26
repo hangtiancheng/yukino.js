@@ -139,6 +139,86 @@ try {
     assert.match(output, /button/);
     assert.doesNotMatch(output, /React\.createElement/);
   }
+
+  // Execute both production backends. Router JSX is already compiled inside
+  // the package, so this also exercises resolution across the package boundary.
+  const app = join(root, "app.tsx");
+  await writeFile(
+    app,
+    `
+    import { Renderer, useSignal } from "@yukino.js/backbone";
+    import { MemoryRouter, Routes, Route } from "@yukino.js/backbone/router";
+    import { create } from "@yukino.js/backbone/store";
+    import { useSWR, QueryClient } from "@yukino.js/backbone/swr";
+    const store = create(() => ({name: "start"}));
+    const client = new QueryClient();
+    client.setQueryData(["message"],"cached");
+    function Page() {
+      const count=useSignal(0);
+      const name=store(s=>s.name);
+      const {data}=useSWR("message",async()=>"remote",{client, staleTime:Infinity});
+      const props={onClick:()=>{count.value++;store.setState({name:"end"})}};
+      return <button {...props} key="button">{name}{count}{data}</button>;
+    }
+    export function mount(root) {
+      const renderer = new Renderer(root);
+      const tree=<MemoryRouter><Routes><><Route path="/" element={<Page/>}/></></Routes></MemoryRouter>;
+      renderer.render(tree);
+      return {renderer, direct: tree.nodeType === 8};
+    }
+  `,
+  );
+  for (const vaporMode of [false, true]) {
+    const viteBuild = (await build({
+      ...config,
+      plugins: [backbone({ vaporMode })],
+      build: { write: false, lib: { entry: app, formats: ["es"], fileName: "app" } },
+    })) as { output: { code: string }[] }[];
+    const viteFile = join(root, "vite-" + vaporMode + ".mjs");
+    await writeFile(viteFile, viteBuild[0]!.output[0]!.code);
+    const filename = "webpack-" + vaporMode + ".mjs";
+    const stats = await new Promise<WebpackStats | undefined>((resolve, reject) => {
+      webpack(
+        {
+          context: root,
+          mode: "production",
+          entry: app,
+          devtool: false,
+          optimization: { minimize: false },
+          output: { path: root, filename, library: { type: "module" }, module: true },
+          plugins: [new BackbonePlugin({ vaporMode })],
+        },
+        (err: Error | null, result: WebpackStats | undefined) =>
+          err ? reject(err) : resolve(result),
+      );
+    });
+    assert.ok(stats);
+    assert.ok(!stats.hasErrors(), stats.toString({ errors: true }));
+    for (const path of [viteFile, join(root, filename)]) {
+      const output = await readFile(path, "utf8");
+      assert.equal(output.includes("Use a ref for DOM nodes in vaporMode"), vaporMode, path);
+      const dom = new JSDOM();
+      const globals = globalThis as { document?: Document };
+      globals.document = dom.window.document;
+      try {
+        const { mount } = await import(pathToFileURL(path).href);
+        const { renderer, direct } = mount(document.body);
+        assert.equal(direct, !vaporMode, path);
+        const button = document.querySelector("button");
+        assert.ok(button, path);
+        assert.equal(button.textContent, "start0cached", path);
+        button.click();
+        await renderer.whenReady();
+        assert.equal(document.querySelector("button"), button, path);
+        assert.equal(button.textContent, "end1cached", path);
+        renderer.clear();
+        assert.equal(document.body.childNodes.length, 0);
+      } finally {
+        dom.window.close();
+        delete globals.document;
+      }
+    }
+  }
 } finally {
   await rm(root, { recursive: true, force: true });
 }

@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, test, vi } from "vitest";
-import { batch, computed, Renderer, signal, useEffect } from "@yukino.js/backbone";
+import { batch, computed, Renderer, signal, useEffect, useSignal } from "@yukino.js/backbone";
 import type { Child } from "@yukino.js/backbone";
 import type { JSX } from "@yukino.js/backbone/jsx-runtime";
 
@@ -368,4 +368,194 @@ test("updates reactive style properties without a component render or a temporar
   } finally {
     create.mockRestore();
   }
+});
+
+test("a sole signal owns one text node and can switch between scalar, structured and static content", () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  const content = signal<Child>("");
+  const ref = vi.fn();
+  renderer.render(<p>{content}</p>);
+  const p = root.querySelector("p")!;
+  const text = p.firstChild;
+  expect(p.childNodes).toHaveLength(1);
+  expect(text?.nodeType).toBe(Node.TEXT_NODE);
+  content.value = 5n;
+  content.value = 0;
+  expect(p.firstChild).toBe(text);
+  expect(p.textContent).toBe("0");
+  content.value = [
+    <b key="b" ref={ref}>
+      bold
+    </b>,
+    "!",
+  ];
+  const bold = p.firstChild;
+  const replacement = signal<Child>(
+    <b key="b" ref={ref}>
+      new
+    </b>,
+  );
+  renderer.render(<p>{replacement}</p>);
+  expect(p.firstChild).toBe(bold);
+  expect(p.textContent).toBe("new");
+  expect(ref).toHaveBeenCalledOnce();
+  content.value = "stale";
+  renderer.render(<p>static</p>);
+  expect(ref.mock.calls).toEqual([[bold], [null]]);
+  replacement.value = "detached";
+  expect(p.textContent).toBe("static");
+  renderer.render(<p>{content}</p>);
+  expect(p.textContent).toBe("stale");
+  renderer.clear();
+});
+
+test("cleans up nested bindings when a sole signal fails during attachment and retries", () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  const watched = vi.fn();
+  const unwatched = vi.fn();
+  const label = signal("ready", { watched, unwatched });
+  const bad = vi.fn((node: Element | null) => {
+    if (node) throw new Error("broken ref");
+  });
+  const content = signal<Child>(<span ref={bad}>{label}</span>);
+  expect(() => renderer.render(<div>{content}</div>)).toThrow("broken ref");
+  expect(unwatched).toHaveBeenCalledOnce();
+  content.value = <span>{label}</span>;
+  renderer.render(<div>{content}</div>);
+  expect(watched).toHaveBeenCalledTimes(2);
+  label.value = "updated";
+  expect(root.textContent).toBe("updated");
+  renderer.clear();
+  expect(unwatched).toHaveBeenCalledTimes(2);
+});
+
+test("does not attach a new content binding when stopping the previous source clears the renderer", () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  const watched = vi.fn();
+  const unwatched = vi.fn();
+  const nested = signal("child", { unwatched });
+  const first = signal(<b>{nested}</b>, { unwatched: () => renderer.clear() });
+  const second = signal("new", { watched });
+  renderer.render(<div>{first}</div>);
+  renderer.render(<div>{second}</div>);
+  expect(root.childNodes).toHaveLength(0);
+  expect(unwatched).toHaveBeenCalledOnce();
+  expect(watched).not.toHaveBeenCalled();
+});
+
+test("resyncs retained controlled elements without resubscribing to stable attributes", () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  const watched = vi.fn();
+  const value = signal("a", { watched });
+  const field = <input key="field" value={value} />;
+  const label = <label key="label" class={value} />;
+  renderer.render([field, label]);
+  const input = root.querySelector("input")!;
+  input.value = "edit";
+  renderer.render([label, field]);
+  expect(input.value).toBe("a");
+  expect(watched).toHaveBeenCalledOnce();
+  value.value = "b";
+  expect(root.querySelector("label")!.className).toBe("b");
+  const cleared: object = { class: null };
+  renderer.render(<label {...cleared} key="label" />);
+  expect(root.querySelector("label")!.hasAttribute("class")).toBe(false);
+  renderer.clear();
+});
+
+test("retries a failed mixed-content region without disturbing neighboring text", () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  const ready = signal(false);
+  const content = computed(() => {
+    if (!ready.value) throw new Error("not ready");
+    return "ok";
+  });
+  const render = () => renderer.render(<p>({content})</p>);
+  expect(render).toThrow("not ready");
+  ready.value = true;
+  render();
+  expect(root.textContent).toBe("(ok)");
+  renderer.clear();
+});
+
+test("retains signal-owned components when siblings appear and disappear", () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  const cleanup = vi.fn();
+  const watched = vi.fn();
+  function Counter() {
+    const count = useSignal(0);
+    useEffect(() => cleanup, []);
+    return <button onClick={() => count.value++}>{count}</button>;
+  }
+  const content = signal<Child>(<Counter key="stable" />, { watched });
+  renderer.render(<div>{content}</div>);
+  const button = root.querySelector("button")!;
+  button.click();
+  renderer.render(
+    <div>
+      {content}
+      <span>extra</span>
+    </div>,
+  );
+  expect(root.querySelector("button")).toBe(button);
+  expect(root.textContent).toBe("1extra");
+  content.value = <Counter key="stable" />;
+  renderer.render(<div>{content}</div>);
+  expect(root.querySelector("button")).toBe(button);
+  expect(root.textContent).toBe("1");
+  expect(cleanup).not.toHaveBeenCalled();
+  expect(watched).toHaveBeenCalledOnce();
+  content.value = "done";
+  expect(root.textContent).toBe("done");
+  renderer.clear();
+  expect(cleanup).toHaveBeenCalledOnce();
+});
+
+test("disposes nested subscriptions when replacing a signal whose teardown fails", () => {
+  const renderer = new Renderer(document.createElement("main"));
+  const unwatched = vi.fn();
+  const nested = signal("nested", { unwatched });
+  const content = signal(<span>{nested}</span>, {
+    unwatched() {
+      throw new Error("stop failed");
+    },
+  });
+  renderer.render(<div>{content}</div>);
+  expect(() => renderer.render(<div>{signal("new")}</div>)).toThrow("stop failed");
+  renderer.clear();
+  expect(unwatched).toHaveBeenCalledOnce();
+});
+
+test("keeps text signal updates inside their range while toggling a trailing sibling", () => {
+  const root = document.createElement("main");
+  const renderer = new Renderer(root);
+  const watched = vi.fn();
+  const unwatched = vi.fn();
+  const text = signal<Child>("start", { watched, unwatched });
+  renderer.render(<div>{text}</div>);
+  const div = root.querySelector("div")!;
+  const original = div.firstChild;
+  renderer.render(
+    <div>
+      {text}
+      <span>end</span>
+    </div>,
+  );
+  expect(original?.parentNode).toBe(div);
+  text.value = "middle";
+  expect(div.textContent).toBe("middleend");
+  text.value = <i>changed</i>;
+  const item = div.querySelector("i");
+  renderer.render(<div>{text}</div>);
+  expect(div.childNodes).toHaveLength(1);
+  expect(div.firstChild).toBe(item);
+  expect(watched).toHaveBeenCalledOnce();
+  renderer.clear();
+  expect(unwatched).toHaveBeenCalledOnce();
 });

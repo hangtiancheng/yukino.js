@@ -1,15 +1,19 @@
 import type { LoaderContext } from "webpack";
 import { transformSync } from "esbuild";
-import { instrument, runtime } from "./transform.js";
+import { instrument, runtime, virtualRuntime } from "./transform.js";
 
-export default function loader(this: LoaderContext<{ refresh: boolean }>, code: string) {
+export default function loader(
+  this: LoaderContext<{ refresh: boolean; vaporMode?: boolean }>,
+  code: string,
+) {
   const id = this.resourcePath;
-  const refresh = this.getOptions().refresh && this.hot;
+  const options = this.getOptions();
+  const refresh = options.refresh && this.hot;
   const source = refresh ? instrument(code, id, "import.meta.webpackHot").toString() : code;
   const result = transformSync(source, {
     loader: /\.[cm]?tsx?$/.test(id) ? (id.endsWith("x") ? "tsx" : "ts") : "jsx",
     jsx: "automatic",
-    jsxImportSource: runtime,
+    jsxImportSource: options.vaporMode ? virtualRuntime : runtime,
     jsxDev: !!refresh,
     sourcefile: id,
     sourcemap: !!this.sourceMap,

@@ -1,8 +1,9 @@
 import type { ReadonlySignal } from "@preact/signals-core";
-import type { JSX as PreactJSX, Ref } from "preact";
+import type { JSX as PreactJSX, Ref, VNode } from "preact";
 
 export type Child =
   | Node
+  | VNode<any>
   | string
   | number
   | bigint

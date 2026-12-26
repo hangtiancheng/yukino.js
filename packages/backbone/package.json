@@ -1,6 +1,6 @@
 {
   "name": "@yukino.js/backbone",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Reactive DOM JSX with Preact Signals, function components, routing, stores and SWR",
   "keywords": [
     "backbone"
@@ -53,6 +53,18 @@
     "./swr": {
       "types": "./dist/types/swr.d.ts",
       "import": "./dist/swr.js"
+    },
+    "./vdom": {
+      "types": "./dist/types/vdom.d.ts",
+      "import": "./dist/vdom.js"
+    },
+    "./vdom/jsx-runtime": {
+      "types": "./dist/types/vdom.d.ts",
+      "import": "./dist/vdom.js"
+    },
+    "./vdom/jsx-dev-runtime": {
+      "types": "./dist/types/vdom.d.ts",
+      "import": "./dist/vdom.js"
     }
   },
   "scripts": {
