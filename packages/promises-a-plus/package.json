@@ -1,0 +1,63 @@
+{
+  "name": "@yukino.js/promises-a-plus",
+  "version": "0.0.0",
+  "private": true,
+  "keywords": [
+    "promises-aplus",
+    "thenables",
+    "typescript"
+  ],
+  "license": "MIT",
+  "author": "https://github.com/hangtiancheng",
+  "type": "module",
+  "main": "./dist/src/my-promise.js",
+  "types": "./dist/src/my-promise.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/my-promise.d.ts",
+      "import": "./dist/src/my-promise.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "format": "prettier --write \"*.{json,ts,md}\" \"src/**/*.ts*\" --no-error-on-unmatched-pattern \"examples/*.ts\" \"test*/**/*.{ts,tsx,json}\"",
+    "build": "pnpm clean && tsc --noEmit false",
+    "test": "pnpm build && node --test dist/test/*.test.js && node dist/src/index.js",
+    "lint:fix": "eslint . --fix",
+    "example": "pnpm build && node dist/examples/2.2.6.js",
+    "clean": "node -e \"for(const path of ['dist','coverage'])require('node:fs').rmSync(path,{recursive:true,force:true})\"",
+    "typecheck": "tsc --noEmit",
+    "format:check": "prettier --check \"*.{json,ts,md}\" \"src/**/*.ts*\" --no-error-on-unmatched-pattern \"examples/*.ts\" \"test*/**/*.{ts,tsx,json}\"",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
+    "fmt": "pnpm format",
+    "tc": "pnpm typecheck",
+    "t": "pnpm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "promises-aplus-tests": "^2.1.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0"
+  },
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=12"
+  },
+  "homepage": "https://github.com/hangtiancheng/yukino.js/tree/main/packages/promises-a-plus#readme",
+  "bugs": {
+    "url": "https://github.com/hangtiancheng/yukino.js/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hangtiancheng/yukino.js.git",
+    "directory": "packages/promises-a-plus"
+  },
+  "description": "Educational Promises/A+ implementation with conformance and regression tests",
+  "sideEffects": false,
+  "module": "./dist/src/my-promise.js"
+}

@@ -1,0 +1,16 @@
+packages:
+  - packages/*
+  - packages/extensions/*
+
+allowBuilds:
+  "@parcel/watcher": true
+  "@swc/core": true
+  core-js: true
+  core-js-pure: true
+  esbuild: true
+  keytar: true
+  msw: true
+  protobufjs: true
+  es5-ext: true
+
+minimumReleaseAge: 0

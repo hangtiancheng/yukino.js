@@ -1,0 +1,62 @@
+{
+  "packageManager": "pnpm@12.31.0",
+  "name": "yukino.js",
+  "homepage": "https://github.com/hangtiancheng/yukino.js#readme",
+  "bugs": {
+    "url": "https://github.com/hangtiancheng/yukino.js/issues"
+  },
+  "author": "https://github.com/hangtiancheng",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hangtiancheng/yukino.js.git"
+  },
+  "type": "module",
+  "scripts": {
+    "prepare": "husky",
+    "clean": "pnpm --workspace-concurrency=2 -r run clean",
+    "build": "pnpm --workspace-concurrency=2 -r run build",
+    "typecheck": "pnpm typecheck:root && pnpm --filter @yukino.js/lit-jsx build && pnpm --workspace-concurrency=2 -r run typecheck",
+    "test": "pnpm test:root && pnpm --filter @yukino.js/lit-jsx build && pnpm --workspace-concurrency=2 -r run test",
+    "lint": "oxlint --deny-warnings scripts public/theme-icon.js && pnpm --workspace-concurrency=2 -r run lint",
+    "lint:fix": "oxlint --fix scripts public/theme-icon.js && pnpm --workspace-concurrency=2 -r run lint:fix",
+    "format": "prettier --write README.md package.json prettier.config.ts public/theme-icon.js scripts \".agents/skills/**/*.md\" && pnpm --workspace-concurrency=2 -r run format",
+    "format:check": "prettier --check README.md package.json prettier.config.ts public/theme-icon.js scripts \".agents/skills/**/*.md\" && pnpm --workspace-concurrency=2 -r run format:check",
+    "check": "pnpm typecheck:root && prettier --check README.md package.json prettier.config.ts public/theme-icon.js scripts \".agents/skills/**/*.md\" && oxlint --deny-warnings scripts public/theme-icon.js && pnpm test:root && pnpm --workspace-concurrency=2 -r run check",
+    "ci": "pnpm check && pnpm verify:exports && pnpm --filter @yukino.js/icon example:build",
+    "verify:exports": "node scripts/verify-exports.ts",
+    "dev": "pnpm --filter @yukino.js/lit-jsx build && pnpm --filter @yukino.js/icon example",
+    "example:build": "pnpm --filter @yukino.js/lit-jsx build && pnpm --filter @yukino.js/icon example:build",
+    "demo:cache": "pnpm --filter @yukino.js/cache dev --once",
+    "fmt": "pnpm format",
+    "tc": "pnpm typecheck",
+    "t": "pnpm test",
+    "test:root": "node --test scripts/*.test.ts",
+    "typecheck:root": "tsc -p scripts/tsconfig.json"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5",
+    "husky": "^9.1.7",
+    "jsdom": "^26.1.0",
+    "lint-staged": "^17.7.1",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "prettier": "^3.10.3",
+    "oxlint": "^1.98.0",
+    "oxfmt": "^0.81.0",
+    "@types/jsdom": "^28.0.3",
+    "@types/node": "^24.19.5",
+    "typescript": "^6.0.3"
+  },
+  "lint-staged": {
+    "packages/{backbone,icon}/**/*.{ts,tsx,js,json,css,html,md}": "oxfmt --write",
+    "packages/{anti-copy,bloom-filter,cache,lit-jsx,promises-a-plus,redis-lock,skiplist}/**/*.{ts,tsx,js,json,md}": "prettier --write",
+    "{README.md,package.json,prettier.config.ts,scripts/*.ts}": "prettier --write",
+    "scripts/tsconfig.json": "prettier --write"
+  },
+  "private": true,
+  "license": "MIT",
+  "description": "Workspace for Yukino.js TypeScript libraries and browser runtimes",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=12"
+  }
+}

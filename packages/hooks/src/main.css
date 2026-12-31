@@ -1,0 +1,37 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../index.html";
+@plugin "daisyui" {
+  themes:
+    light --default,
+    dark --prefersdark;
+}
+@plugin "daisyui/theme" {
+  name: "light";
+  --color-base-100: #ffffff;
+  --color-base-200: #f5f8fa;
+  --color-base-300: #dfe7ee;
+  --color-base-content: #213449;
+  --color-primary: #007673;
+  --color-secondary: #5656b8;
+}
+@plugin "daisyui/theme" {
+  name: "dark";
+  --color-base-100: #192532;
+  --color-base-200: #121d28;
+  --color-base-300: #304153;
+  --color-base-content: #dce9f5;
+  --color-primary: #60dbce;
+  --color-secondary: #bbb4ff;
+}
+
+@theme inline {
+  --font-sans:
+    "Sarasa Gothic SC", "PingFang SC", "Microsoft YaHei", "SF Mono", Menlo,
+    "Cascadia Code", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    "SF Mono", Menlo, "Cascadia Code", "Sarasa Gothic SC", "PingFang SC",
+    "Microsoft YaHei", monospace;
+  --font-display: var(--font-sans);
+  --font-heading: var(--font-sans);
+}

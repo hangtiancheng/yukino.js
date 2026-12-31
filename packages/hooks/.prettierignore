@@ -1,0 +1,5 @@
+dist
+dist-vite
+storybook-static
+coverage
+.storybook/storybook.lock
